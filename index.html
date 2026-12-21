@@ -275,6 +275,7 @@ function tidy(b){
 
 /* drawing */
 function renderChips(){
+  store();
   $('#chips').innerHTML=sounds.length?sounds.map(s=>`<div class="chipw"><button class="chip" data-id="${s.id}" style="--c:${s.color}" aria-pressed="${s.id===sel}" aria-label="${esc(s.name)}">${face}</button>${s.id===sel?`<button class="del" data-del="${s.id}" aria-label="${esc(s.name)}をすてる">×</button>`:''}<span>${esc(s.name)}</span></div>`).join(''):'<p class="empty">あかいボタンをおして すきなおとを ろくおんしてね</p>';
 }
 function renderBoard(){
@@ -287,12 +288,33 @@ function renderBoard(){
     }
     h+=`<div class="barbox"><p class="bn">${bar+1}</p><div class="cells">${c}</div></div>`;
   }
-  $('#board').innerHTML=h;showNow();
+  $('#board').innerHTML=h;showNow();store();
 }
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function say(t){$('#note').textContent=t}
+/* keep the song in this device's browser (IndexedDB) */
+let ready=false,saveT=0;
+function idb(){return new Promise((ok,ng)=>{const q=indexedDB.open('oto-tsumiki',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
+async function kv(mode,val){const db=await idb();return new Promise((ok,ng)=>{const t=db.transaction('kv',mode),st=t.objectStore('kv'),q=mode==='readonly'?st.get('song'):st.put(val,'song');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
+function store(){
+  if(!ready)return;clearTimeout(saveT);
+  saveT=setTimeout(()=>{try{kv('readwrite',{v:1,bpm,metro,sel,nextId,colorI,grid,sounds:sounds.map(x=>({id:x.id,name:x.name,color:x.color,sr:x.buf.sampleRate,data:x.buf.getChannelData(0).slice()}))}).catch(()=>{})}catch(e){}},400);
+}
+async function restore(){
+  try{
+    const d=await kv('readonly');
+    if(d&&d.v===1&&Array.isArray(d.sounds)){
+      sounds=d.sounds.map(x=>{const b=ctx.createBuffer(1,x.data.length,x.sr);b.getChannelData(0).set(x.data);return {id:x.id,name:x.name,color:x.color,buf:b}});
+      grid=d.grid;nextId=d.nextId;colorI=d.colorI;sel=sounds.some(x=>x.id===d.sel)?d.sel:(sounds[0]?.id??null);
+      setBpm(d.bpm);metro=d.metro!==false;$('#metro').setAttribute('aria-pressed',metro);
+      renderChips();renderBoard();say('まえの つづきから あそべるよ');
+    }
+  }catch(e){}
+  ready=true;
+  try{navigator.storage?.persist?.()}catch(e){}
+}
 function save(){hist.push(grid.map(r=>r.slice()));if(hist.length>50)hist.shift()}
-function setBpm(v){bpm=Math.max(60,Math.min(180,v));$('#bpm').textContent=bpm;$('#bpmw').textContent=bpm<90?'ゆっくり':bpm<130?'ふつう':'はやい'}
+function setBpm(v){bpm=Math.max(60,Math.min(180,v));store();$('#bpm').textContent=bpm;$('#bpmw').textContent=bpm<90?'ゆっくり':bpm<130?'ふつう':'はやい'}
 
 /* events */
 $('#rec').addEventListener('click',toggleRec);
@@ -315,7 +337,7 @@ $('#board').addEventListener('click',e=>{
 $('#play').addEventListener('click',togglePlay);
 $('#slow').addEventListener('click',()=>setBpm(bpm-10));
 $('#fast').addEventListener('click',()=>setBpm(bpm+10));
-$('#metro').addEventListener('click',e=>{metro=!metro;e.currentTarget.setAttribute('aria-pressed',metro)});
+$('#metro').addEventListener('click',e=>{metro=!metro;e.currentTarget.setAttribute('aria-pressed',metro);store()});
 $('#undo').addEventListener('click',()=>{const g=hist.pop();if(g){grid=g;renderBoard()}});
 $('#clear').addEventListener('click',()=>{save();grid=grid.map(r=>r.map(()=>0));renderBoard();say('まっさらになったよ。「もどす」で もとにもどせるよ')});
 addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();togglePlay()}});
@@ -323,6 +345,7 @@ addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.
 $('#play').innerHTML=ICON.play;
 renderChips();renderBoard();
 say('おためしの おとが 3つ あるよ。▶ をおして きいてみよう');
+restore();
 }
 </script>
 </body>
