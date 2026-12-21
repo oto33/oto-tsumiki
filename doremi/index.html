@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ドレミのがくふ</title>
-<meta name="claude:search" content="子ども向けのメロディーづくりページ。五線譜の上をタップしてドレミの音符を並べ、ピアノ・ふえ・オルゴール・自分の声の音でメロディーを鳴らす。上下になぞると音の高さが変わり、音の長さも選べる。音符はドは赤、レはオレンジのように色分けされ、曲は名前をつけて保存したりWAVファイルにできる。楽譜エディタ、作曲アプリ、ピアノロールのような見た目。">
+<meta name="claude:search" content="子ども向けのメロディーづくりページ。五線譜の上をタップしてドレミの音符を並べ、ピアノ・ふえ・オルゴール・自分の声の音（名前も変えられる）でメロディーを鳴らす。上下になぞると音の高さが変わり、音の長さも選べる。音符はドは赤、レはオレンジのように色分けされ、曲は名前をつけて保存したりWAVファイルにできる。楽譜エディタ、作曲アプリ、ピアノロールのような見た目。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Music&text=%F0%9D%84%9E&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
@@ -42,6 +42,9 @@ section{margin-top:18px}
 #sname{height:44px;width:11em;border-radius:99px;border:3px solid var(--ink);background:var(--paper);color:var(--ink);font:800 16px "M PLUS Rounded 1c",sans-serif;padding:0 16px}
 .ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0;background:var(--card);border-radius:20px;padding:10px 14px;font-weight:800}
 .ask[hidden]{display:none}
+#iren{margin-top:12px}#iren-y{background:var(--go);color:#fff}#iren-n{box-shadow:inset 0 0 0 3px var(--ink)}
+#inst-name{height:44px;width:9em;border-radius:99px;border:3px solid var(--ink);background:var(--paper);color:var(--ink);font:800 16px "M PLUS Rounded 1c",sans-serif;padding:0 14px}
+.ipen{width:44px;padding:0;justify-content:center;margin-left:-4px}
 .pick{margin-top:8px}.pick .tg{background:var(--paper,var(--bg));color:var(--ink)}.pick .pk{flex:0 1 auto;max-width:100%;white-space:normal;text-align:start;height:auto;min-height:44px;padding-block:6px}
 #ask-y{background:var(--rec);color:#fff}
 
@@ -111,6 +114,7 @@ footer{padding-block:18px 8px;font-size:15px}
     <button class="tg" data-inst="flute">ふえ</button>
     <button class="tg" data-inst="bell">オルゴール</button>
     <button class="tg" data-inst="voice">じぶんの こえ</button>
+    <button class="tg ipen" id="ipen"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/></svg></button>
     <button class="tg" id="vrec">こえを ろくおん</button>
   </div>
   <div class="grp" id="lens"><span>ながさ</span>
@@ -119,6 +123,8 @@ footer{padding-block:18px 8px;font-size:15px}
     <button class="tg" data-len="4" aria-label="とても ながい"><i class="pill" style="width:48px"></i>とても ながい</button>
   </div>
 </section>
+
+<div class="band"><p class="ask" id="iren" hidden><label for="inst-name">がっきの なまえ</label><input id="inst-name" maxlength="10" enterkeyhint="done"><button class="tg" id="iren-y">きめる</button><button class="tg" id="iren-n">やめる</button></p></div>
 
 <section class="band" aria-labelledby="h-st">
   <div class="bh"><h2 id="h-st">がくふ</h2><span class="sp"></span><button class="tg" id="undo">もどす</button><button class="tg" id="clear">ぜんぶけす</button></div>
@@ -165,6 +171,7 @@ const hz=m=>440*2**((m-69)/12);
 const ICON={play:'<svg width="34" height="34" viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z" fill="#fff"/></svg>',stop:'<svg width="30" height="30" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="#fff"/></svg>'};
 const PEN='<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/></svg>';
 
+const INST={piano:'ピアノ',flute:'ふえ',bell:'オルゴール',voice:'じぶんの こえ'};let inames={...INST};
 let notes=[],inst='piano',len=1,bpm=100,metro=true,voice=null;
 const hist=[];
 let playing=false,step=0,nextTime=0,timer=0,cur=-1;const queue=[];
@@ -335,7 +342,8 @@ function tidy(b){
   return o;
 }
 function renderInst(){
-  document.querySelectorAll('[data-inst]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.inst===inst);b.hidden=b.dataset.inst==='voice'&&!voice});
+  document.querySelectorAll('[data-inst]').forEach(b=>{b.textContent=inames[b.dataset.inst];b.setAttribute('aria-pressed',b.dataset.inst===inst);b.hidden=b.dataset.inst==='voice'&&!voice});
+  const pen=$('#ipen');pen.setAttribute('aria-label',inames[inst]+'の なまえを かえる');$(`[data-inst="${inst}"]`).after(pen);
   recUI(!!rec);
   document.querySelectorAll('[data-len]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.len===len));
 }
@@ -389,6 +397,7 @@ function storeVoice(){try{put('voice',{sr:voice.sampleRate,data:voice.getChannel
 async function restore(){
   let back=false;
   try{
+    const nm=await get('inames');if(nm)inames={...INST,...nm};
     const vd=await get('voice');if(vd){voice=ctx.createBuffer(1,vd.data.length,vd.sr);voice.getChannelData(0).set(vd.data)}
     let idx=await get('songs');
     if(!idx){await put('song:1',snap());idx={song:1,songNo:1,songs:[{id:1,name:'かえるのうた（おためし）'}]}}else back=true;
@@ -442,7 +451,18 @@ function save(){hist.push(notes.map(n=>({...n})));if(hist.length>50)hist.shift()
 function setBpm(v){bpm=Math.max(60,Math.min(180,v));$('#bpm').textContent=bpm;$('#bpmw').textContent=bpm<90?'ゆっくり':bpm<130?'ふつう':'はやい';store();if(wav)hideWav()}
 
 /* ---------- events ---------- */
+function closeIren(){$('#iren').hidden=true}
+function renameInst(){
+  const v=$('#inst-name').value.trim().slice(0,10),k=$('#iren').dataset.k;closeIren();
+  if(!k||v===inames[k])return;
+  inames[k]=v||INST[k];renderInst();put('inames',inames).catch(()=>{});say(`がっきの なまえは「${inames[k]}」に なったよ`);
+}
+$('#iren-y').addEventListener('click',renameInst);
+$('#iren-n').addEventListener('click',closeIren);
+$('#inst-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameInst()}if(e.key==='Escape')closeIren()});
 $('#insts').addEventListener('click',e=>{
+  if(e.target.closest('#ipen')){const i=$('#inst-name');$('#iren').dataset.k=inst;i.value=inames[inst];$('#iren').hidden=false;i.focus();i.select();return}
+  closeIren();
   if(e.target.closest('#vrec'))return toggleRec();
   const b=e.target.closest('[data-inst]');if(!b)return;
   inst=b.dataset.inst;renderInst();preview(4);store();if(wav)hideWav();
