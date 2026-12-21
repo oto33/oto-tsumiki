@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>おとのつみき</title>
-<meta name="claude:search" content="子ども向けの音楽づくりページ。好きな音をマイクで録音し、できた音のキャラクターをえらんで、4小節のマス目に何度でも並べて曲をつくる。曲はいくつも分けて名前をつけて端末に保存でき、つづきから遊べる。うしろではメトロノームが一定のリズムを刻む。黄色い地に丸い色とりどりの音のつみきが並ぶ、ステップシーケンサーやリズムマシンのようなおもちゃ風の見た目。">
+<meta name="claude:search" content="子ども向けの音楽づくりページ。好きな音をマイクで録音し、できた音のキャラクターをえらんで、4小節のマス目に何度でも並べて曲をつくる。曲はいくつも分けて名前をつけて端末に保存でき、つづきから遊べる。できた曲はWAVの音声ファイルにして保存できる。うしろではメトロノームが一定のリズムを刻む。黄色い地に丸い色とりどりの音のつみきが並ぶ、ステップシーケンサーやリズムマシンのようなおもちゃ風の見た目。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -79,6 +79,12 @@ section{margin-top:20px}
 .cell.now .face{animation:hop .25s}
 
 /* controls */
+.exp{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:14px}
+.expo{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.expo[hidden]{display:none}
+.expo audio{height:44px;max-width:100%}
+.tg.big{height:52px;padding:0 20px;font-size:17px;background:var(--ink);color:var(--bg)}
+#expsave{background:var(--go);color:#fff}
 .ctl{position:sticky;bottom:0;margin-top:22px;background:var(--bar);color:#fff4e0;padding-block:12px calc(12px + env(safe-area-inset-bottom,0px))}
 .ctl .band{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
 #play{width:72px;height:72px;border-radius:50%;background:var(--go);display:grid;place-items:center;box-shadow:0 5px 0 #0b6b3f}
@@ -130,6 +136,15 @@ section{margin-top:20px}
 <section class="band" aria-labelledby="h-brd">
   <div class="bh"><h2 id="h-brd">ならべる</h2><span class="sp"></span><button class="tg lt" id="undo">もどす</button><button class="tg lt" id="clear">ぜんぶけす</button></div>
   <div class="board" id="board"></div>
+  <div class="exp">
+    <button class="tg big" id="exp">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      おとの ファイルに する</button>
+    <div class="expo" id="expo" hidden>
+      <audio id="expa" controls></audio>
+      <button class="tg big" id="expsave">ほぞんする</button>
+    </div>
+  </div>
 </section>
 
 <div class="ctl">
@@ -200,8 +215,8 @@ function addSound(buf,name,quiet){
 function byId(id){return sounds.find(s=>s.id===id)}
 
 /* audio */
-function playBuf(buf,t){const s=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=.9;s.buffer=buf;s.connect(g).connect(ctx.destination);s.start(t)}
-function click(t,acc){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=acc?1600:1000;g.gain.setValueAtTime(acc?.35:.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.06)}
+function playBuf(buf,t,c=ctx){const s=c.createBufferSource(),g=c.createGain();g.gain.value=.9;s.buffer=buf;s.connect(g).connect(c.destination);s.start(t)}
+function click(t,acc,c=ctx){const o=c.createOscillator(),g=c.createGain();o.frequency.value=acc?1600:1000;g.gain.setValueAtTime(acc?.35:.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.06)}
 function preview(id){const s=byId(id);if(!s)return;unlock();playBuf(s.buf,ctx.currentTime+.01);hop(id)}
 
 function tick(){
@@ -309,7 +324,7 @@ function renderBoard(){
     }
     h+=`<div class="barbox"><p class="bn">${bar+1}</p><div class="cells">${c}</div></div>`;
   }
-  $('#board').innerHTML=h;showNow();store();
+  $('#board').innerHTML=h;showNow();store();if(wav)hideWav();
 }
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function say(t){$('#note').textContent=t}
@@ -376,11 +391,49 @@ async function deleteSong(){
   try{await del('song:'+id)}catch(e){}
   await openSong(songs[songs.length-1].id,false);
 }
+/* write the song to a WAV file: 2 times round, with the metronome if it is on */
+let wav=null;
+async function exportSong(){
+  if(!grid.some(r=>r.some(Boolean)))return say('さきに マスに おとを ならべてね');
+  stopPlay();
+  const btn=$('#exp');btn.disabled=true;say('ファイルを つくっているよ…');
+  try{
+    const sr=ctx.sampleRate,spb=60/bpm,n=STEPS*2,tail=Math.max(.3,...sounds.map(x=>x.buf.duration))+.1;
+    const oc=new OfflineAudioContext(1,Math.ceil((n*spb+tail)*sr),sr);
+    for(let i=0;i<n;i++){
+      const t=i*spb,st=i%STEPS;
+      if(metro)click(t,st%4===0,oc);
+      for(let r=0;r<ROWS;r++){const x=byId(grid[r][st]);if(x)playBuf(x.buf,t,oc)}
+    }
+    const out=(await oc.startRendering()).getChannelData(0);
+    let pk=0;for(const v of out)pk=Math.max(pk,Math.abs(v));
+    const g=pk>.98?.95/pk:1,bytes=new DataView(new ArrayBuffer(44+out.length*2)),w=(o,t)=>[...t].forEach((c,i)=>bytes.setUint8(o+i,c.charCodeAt(0)));
+    w(0,'RIFF');bytes.setUint32(4,36+out.length*2,true);w(8,'WAVEfmt ');bytes.setUint32(16,16,true);bytes.setUint16(20,1,true);bytes.setUint16(22,1,true);
+    bytes.setUint32(24,sr,true);bytes.setUint32(28,sr*2,true);bytes.setUint16(32,2,true);bytes.setUint16(34,16,true);w(36,'data');bytes.setUint32(40,out.length*2,true);
+    for(let i=0;i<out.length;i++)bytes.setInt16(44+i*2,Math.max(-1,Math.min(1,out[i]*g))*32767,true);
+    const fname=(name(song)||'きょく').replace(/[\/:*?"<>|]/g,'_')+'.wav';
+    wav=new File([bytes.buffer],fname,{type:'audio/wav'});
+    const a=$('#expa');if(a.src)URL.revokeObjectURL(a.src);a.src=URL.createObjectURL(wav);
+    $('#expo').hidden=false;$('#expsave').textContent=`「${fname}」を ほぞんする`;
+    say('できたよ！ きいてみて、よければ「ほぞんする」を おしてね');
+  }catch(e){say('ファイルが つくれなかったよ')}
+  btn.disabled=false;
+}
+async function saveWav(){
+  if(!wav)return;
+  try{if(navigator.canShare?.({files:[wav]})){await navigator.share({files:[wav]});return}}
+  catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(wav);a.download=wav.name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+function hideWav(){wav=null;$('#expo').hidden=true}
 function save(){hist.push(grid.map(r=>r.slice()));if(hist.length>50)hist.shift()}
-function setBpm(v){bpm=Math.max(60,Math.min(180,v));store();$('#bpm').textContent=bpm;$('#bpmw').textContent=bpm<90?'ゆっくり':bpm<130?'ふつう':'はやい'}
+function setBpm(v){bpm=Math.max(60,Math.min(180,v));store();if(wav)hideWav();$('#bpm').textContent=bpm;$('#bpmw').textContent=bpm<90?'ゆっくり':bpm<130?'ふつう':'はやい'}
 
 /* events */
 $('#rec').addEventListener('click',toggleRec);
+$('#exp').addEventListener('click',exportSong);
+$('#expsave').addEventListener('click',saveWav);
 $('#songs').addEventListener('click',e=>{
   if(!ready)return;
   if(e.target.closest('#newsong')){rename();return newSong()}
@@ -415,7 +468,7 @@ $('#board').addEventListener('click',e=>{
 $('#play').addEventListener('click',togglePlay);
 $('#slow').addEventListener('click',()=>setBpm(bpm-10));
 $('#fast').addEventListener('click',()=>setBpm(bpm+10));
-$('#metro').addEventListener('click',e=>{metro=!metro;e.currentTarget.setAttribute('aria-pressed',metro);store()});
+$('#metro').addEventListener('click',e=>{metro=!metro;e.currentTarget.setAttribute('aria-pressed',metro);store();if(wav)hideWav()});
 $('#undo').addEventListener('click',()=>{const g=hist.pop();if(g){grid=g;renderBoard()}});
 $('#clear').addEventListener('click',()=>{save();grid=grid.map(r=>r.map(()=>0));renderBoard();say('まっさらになったよ。「もどす」で もとにもどせるよ')});
 addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();togglePlay()}});
