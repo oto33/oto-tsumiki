@@ -217,9 +217,9 @@ async function toggleRec(){
   ctx.resume();
   if(rec){rec.mr.stop();return}
   if(busy)return;busy=true;
-  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){busy=false;return noMic()}
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){busy=false;return noMic(null)}
   let stream;
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){busy=false;return noMic()}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){busy=false;return noMic(e)}
   busy=false;
   const mr=new MediaRecorder(stream),chunks=[];
   mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
@@ -239,8 +239,14 @@ function recUI(on){
   $('#rec-l').textContent=on?'とめる':'ろくおん';
   $('#rec').setAttribute('aria-label',on?'ろくおんをとめる':'ろくおん');
 }
-function noMic(){
-  const n=$('#note');n.textContent='ここではマイクがつかえないみたい。';
+function noMic(err){
+  const nm=err&&err.name;
+  const t=(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)?'このがめんでは マイクが つかえないよ。Safari や Chrome で ひらいてね。'
+    :!window.MediaRecorder?'この ブラウザでは ろくおん できないよ。'
+    :nm==='NotAllowedError'?'マイクが「きょかしない」に なっているよ。iPhone なら アドレスバーの「ぁあ」→「Webサイトの設定」→「マイク」を「許可」にしてね。'
+    :nm==='NotFoundError'?'マイクが みつからないよ。'
+    :'マイクが つかえなかったよ（'+(nm||'?')+'）。';
+  const n=$('#note');n.textContent=t;
   const l=document.createElement('label');l.className='btn';l.htmlFor='file';l.textContent='おとのファイルをえらぶ';n.append(l);
 }
 async function useBlob(blob){
