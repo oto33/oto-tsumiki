@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ドレミのがくふ</title>
-<meta name="claude:search" content="子ども向けのメロディーづくりページ。五線譜の上をタップしてドレミの音符を並べ、ピアノ・ふえ・オルゴール・自分の声の音（名前も変えられる）でメロディーを鳴らす。上下になぞると音の高さが変わり、音の長さも選べる。音符はドは赤、レはオレンジのように色分けされ、曲は名前をつけて保存したりWAVファイルにできる。楽譜エディタ、作曲アプリ、ピアノロールのような見た目。">
+<meta name="claude:search" content="子ども向けのメロディーづくりページ。五線譜の上をタップしてドレミの音符を並べ、ピアノ・ふえ・オルゴール・自分の声の音（名前も変えられる）でメロディーを鳴らす。上下になぞると音の高さが変わり、音の長さも選べる。音符はドは赤、レはオレンジのように色分けされ、トントンリズムで作ったリズムを伴奏として重ねられる。曲は名前をつけて保存したりWAVファイルにできる。楽譜エディタ、作曲アプリ、ピアノロールのような見た目。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Music&text=%F0%9D%84%9E&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
@@ -44,6 +44,7 @@ section{margin-top:18px}
 .ask[hidden]{display:none}
 #iren{margin-top:12px}#iren-y{background:var(--go);color:#fff}#iren-n{box-shadow:inset 0 0 0 3px var(--ink)}
 #inst-name{height:44px;width:9em;border-radius:99px;border:3px solid var(--ink);background:var(--paper);color:var(--ink);font:800 16px "M PLUS Rounded 1c",sans-serif;padding:0 14px}
+.acc{flex-basis:100%;flex-wrap:nowrap}.accl{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:none}.accn{margin:0;font-size:15px}
 .ipen{width:44px;padding:0;justify-content:center;margin-left:-4px}
 .pick{margin-top:8px}.pick .tg{background:var(--paper,var(--bg));color:var(--ink)}.pick .pk{flex:0 1 auto;max-width:100%;white-space:normal;text-align:start;height:auto;min-height:44px;padding-block:6px}
 #ask-y{background:var(--rec);color:#fff}
@@ -122,6 +123,7 @@ footer{padding-block:18px 8px;font-size:15px}
     <button class="tg" data-len="2" aria-label="ながい"><i class="pill" style="width:28px"></i>ながい</button>
     <button class="tg" data-len="4" aria-label="とても ながい"><i class="pill" style="width:48px"></i>とても ながい</button>
   </div>
+  <div class="grp acc"><span>ばんそう</span><div class="accl" id="accs"></div></div>
 </section>
 
 <div class="band"><p class="ask" id="iren" hidden><label for="inst-name">がっきの なまえ</label><input id="inst-name" maxlength="10" enterkeyhint="done"><button class="tg" id="iren-y">きめる</button><button class="tg" id="iren-n">やめる</button></p></div>
@@ -213,6 +215,28 @@ function tone(ac,m,t,dur){
     osc('triangle',f,.8);osc('sine',f*2,.25);osc('sine',f*3,.08);
   }
 }
+/* accompaniment: a song from トントンリズム (same site, its own saved data, read only) */
+let accId=0,accData=null,rhythmSongs=[],rdbp=null;
+function rdb(){return rdbp||(rdbp=new Promise((ok,ng)=>{const q=indexedDB.open('oto-tsumiki',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)}))}
+async function rget(k){const db=await rdb();return new Promise((ok,ng)=>{const q=db.transaction('kv','readonly').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
+async function loadRhythmList(){try{rhythmSongs=(await rget('songs'))?.songs||[]}catch(e){rhythmSongs=[]}renderAcc()}
+async function loadAcc(id){
+  accId=id;accData=null;
+  if(id){try{const d=await rget('song:'+id);
+    if(d&&d.grid&&d.sounds)accData={grid:d.grid,steps:d.grid[0]?.length||16,bufs:new Map(d.sounds.map(x=>{const b=ctx.createBuffer(1,x.data.length,x.sr);b.getChannelData(0).set(x.data);return [x.id,b]}))};
+    else accId=0;
+  }catch(e){accId=0}}
+  renderAcc();
+}
+function renderAcc(){
+  const el=$('#accs');
+  if(!rhythmSongs.length){el.innerHTML='<p class="accn">トントンリズムで きょくを つくると、ここで えらべるよ</p>';return}
+  el.innerHTML=`<button class="tg" data-acc="0" aria-pressed="${!accId}">なし</button>`+rhythmSongs.map(x=>`<button class="tg" data-acc="${x.id}" aria-pressed="${x.id===accId}">${esc(x.name)}</button>`).join('');
+}
+function accAt(ac,t,i){
+  if(!accData)return;const st=i%accData.steps;
+  for(const row of accData.grid){const b=accData.bufs.get(row[st]);if(!b)continue;const s=ac.createBufferSource(),g=ac.createGain();g.gain.value=.6;s.buffer=b;s.connect(g).connect(ac.destination);s.start(t)}
+}
 function click(ac,t,acc){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=acc?1600:1000;g.gain.setValueAtTime(acc?.25:.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.06)}
 function preview(p){unlock();tone(ctx,MIDI[p],ctx.currentTime+.01,.35)}
 
@@ -221,6 +245,7 @@ function tick(){
   while(nextTime<ctx.currentTime+.12){
     if(metro)click(ctx,nextTime,step%4===0);
     for(const n of notes)if(n.c===step)tone(ctx,MIDI[n.p],nextTime,n.l*spb*.95);
+    accAt(ctx,nextTime,step);
     queue.push({s:step,t:nextTime});
     nextTime+=spb;step=(step+1)%COLS;
   }
@@ -351,11 +376,11 @@ function renderInst(){
 /* ---------- WAV ---------- */
 let wav=null;
 async function exportSong(){
-  if(!notes.length)return say('さきに がくふに おんぷを ならべてね');
+  if(!notes.length&&!accData)return say('さきに がくふに おんぷを ならべてね');
   stopPlay();$('#exp').disabled=true;say('ファイルを つくっているよ…');
   try{
     const sr=ctx.sampleRate,spb=60/bpm,oc=new OfflineAudioContext(1,Math.ceil((COLS*spb+1.2)*sr),sr);
-    for(let i=0;i<COLS;i++)if(metro)click(oc,i*spb,i%4===0);
+    for(let i=0;i<COLS;i++){if(metro)click(oc,i*spb,i%4===0);accAt(oc,i*spb,i)}
     for(const n of notes)tone(oc,MIDI[n.p],n.c*spb,n.l*spb*.95);
     const out=(await oc.startRendering()).getChannelData(0);
     let pk=0;for(const v of out)pk=Math.max(pk,Math.abs(v));
@@ -384,9 +409,9 @@ let ready=false,saveT=0,dbp=null,songs=[],song=1,songNo=1,delAsk=false,editing=f
 function idb(){return dbp||(dbp=new Promise((ok,ng)=>{const q=indexedDB.open('doremi-gakufu',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)}))}
 async function kv(mode,key,val){const db=await idb();return new Promise((ok,ng)=>{const st=db.transaction('kv',mode).objectStore('kv'),q=mode==='readonly'?st.get(key):val===undefined?st.delete(key):st.put(val,key);q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
 const get=k=>kv('readonly',k),put=(k,v)=>kv('readwrite',k,v),del=k=>kv('readwrite',k);
-const snap=()=>({v:1,notes,bpm,metro,inst,len});
+const snap=()=>({v:1,notes,bpm,metro,inst,len,acc:accId});
 function apply(d){
-  notes=Array.isArray(d.notes)?d.notes:[];bpm=d.bpm||100;metro=d.metro!==false;inst=d.inst||'piano';len=d.len||1;
+  notes=Array.isArray(d.notes)?d.notes:[];if((d.acc||0)!==accId)loadAcc(d.acc||0);bpm=d.bpm||100;metro=d.metro!==false;inst=d.inst||'piano';len=d.len||1;
   if(inst==='voice'&&!voice)inst='piano';
   hist.length=0;setBpm(bpm);$('#metro').setAttribute('aria-pressed',metro);renderInst();drawNotes();if(wav)hideWav();
 }
@@ -402,6 +427,7 @@ async function restore(){
     let idx=await get('songs');
     if(!idx){await put('song:1',snap());idx={song:1,songNo:1,songs:[{id:1,name:'かえるのうた（おためし）'}]}}else back=true;
     ({song,songNo,songs}=idx);
+    await loadRhythmList();
     const d=await get('song:'+song);if(d)apply(d);
     await putIdx();
   }catch(e){songs=[{id:1,name:'かえるのうた（おためし）'}];song=1;songNo=1;back=false}
@@ -496,7 +522,13 @@ $('#fast').addEventListener('click',()=>setBpm(bpm+10));
 $('#metro').addEventListener('click',e=>{metro=!metro;e.currentTarget.setAttribute('aria-pressed',metro);store();if(wav)hideWav()});
 addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();togglePlay()}});
 addEventListener('pagehide',flush);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();else{loadRhythmList();if(accId)loadAcc(accId)}});
+$('#accs').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-acc]');if(!b)return;
+  await loadAcc(+b.dataset.acc);store();if(wav)hideWav();
+  const nm=rhythmSongs.find(x=>x.id===accId)?.name;
+  say(nm?`「${nm}」を ばんそうに したよ。▶ で きいてみよう`:'ばんそうを なしに したよ');
+});
 
 $('#play').innerHTML=ICON.play;
 drawStaff();renderInst();renderSongs();
