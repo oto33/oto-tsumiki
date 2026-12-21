@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ドレミのがくふ</title>
+<meta name="claude:search" content="子ども向けのメロディーづくりページ。五線譜の上をタップしてドレミの音符を並べ、ピアノ・ふえ・オルゴール・自分の声の音でメロディーを鳴らす。上下になぞると音の高さが変わり、音の長さも選べる。音符はドは赤、レはオレンジのように色分けされ、曲は名前をつけて保存したりWAVファイルにできる。楽譜エディタ、作曲アプリ、ピアノロールのような見た目。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Music&text=%F0%9D%84%9E&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#5ab4ff,#0f2238);--ink:light-dark(#0c1a2b,#eaf4ff);--card:light-dark(#e3f2ff,#203a5a);--paper:light-dark(#fffdf6,#172d48);--line:light-dark(#22303f,#b9cce2);--alt:light-dark(#f4f8ff,#1c3554);--ph:light-dark(#ffe58a,#3d5a85);--bar:#0c1a2b;--go:#18b06a;--rec:#ff3b30}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.5 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+svg{display:block}
+[hidden]{display:none!important}
+a{color:inherit}
+.band{padding-inline:max(4vw,16px);max-width:1240px;margin-inline:auto}
+header{padding-top:20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}
+h1{font-size:clamp(34px,6vw,50px);line-height:1.05;margin:0;font-weight:800}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.steps li{background:var(--card);border-radius:99px;padding:4px 14px;font-size:15px}
+h2{font-size:20px;margin:0;font-weight:800}
+section{margin-top:18px}
+
+.tg{border-radius:99px;padding:0 16px;height:44px;background:var(--card);color:var(--ink);font-weight:800;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;flex:none}
+.tg[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+
+/* songs */
+.sl{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 10px;scrollbar-width:none}
+.sgw{position:relative;flex:none;display:flex;gap:6px}
+.sg{height:44px;padding:0 18px;border-radius:99px;background:var(--card);font-weight:800;white-space:nowrap}
+.sg[aria-pressed=true]{background:var(--ink);color:var(--paper);padding-right:40px}
+.sg svg{display:inline-block;vertical-align:-2px;margin-left:8px}
+.sg.add{background:transparent;border:3px dashed var(--ink)}
+.sg.ok{background:var(--go);color:#fff}
+.sdel{position:absolute;right:6px;top:7px;width:30px;height:30px;border-radius:50%;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;line-height:1}
+#sname{height:44px;width:11em;border-radius:99px;border:3px solid var(--ink);background:var(--paper);color:var(--ink);font:800 16px "M PLUS Rounded 1c",sans-serif;padding:0 16px}
+.ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0;background:var(--card);border-radius:20px;padding:10px 14px;font-weight:800}
+.ask[hidden]{display:none}
+#ask-y{background:var(--rec);color:#fff}
+
+/* tools */
+.tools{display:flex;flex-wrap:wrap;gap:12px 28px}
+.grp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.grp>span{font-weight:800;margin-right:4px}
+.pill{display:inline-block;height:14px;border-radius:7px;background:currentColor}
+#vrec.on{background:var(--rec);color:#fff;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.05)}}
+
+/* staff */
+.sheet{background:var(--paper);border-radius:24px;padding:10px 0;overflow-x:auto;overscroll-behavior-x:contain;box-shadow:0 6px 0 rgba(0,0,0,.15)}
+#st{touch-action:pan-x;user-select:none;-webkit-user-select:none;cursor:pointer}
+#st .ln{stroke:var(--line);stroke-width:2}
+#st .lg{stroke:var(--line);stroke-width:2;stroke-dasharray:4 6;opacity:.35}
+#st .bl{stroke:var(--line);stroke-width:2}
+#st .alt{fill:var(--alt)}
+#st .ph{fill:var(--ph)}
+#st .bn{fill:var(--line);font:800 13px "M PLUS Rounded 1c",sans-serif;opacity:.7}
+#st .clef{fill:var(--line);font-family:"Noto Music","Apple Symbols","Segoe UI Symbol",serif}
+#st .nt text{font:800 15px "M PLUS Rounded 1c",sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#st .nt rect{stroke:rgba(0,0,0,.18);stroke-width:2}
+#st .gh{opacity:.55}
+#note{min-height:1.5em;margin:10px 4px 0;font-weight:800}
+.bh{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.sp{flex:1}
+.exp{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:14px}
+.expo{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.expo[hidden]{display:none}
+.expo audio{height:44px;max-width:100%}
+.tg.big{height:52px;padding:0 20px;font-size:17px;background:var(--ink);color:var(--paper)}
+#expsave{background:var(--go);color:#fff}
+footer{padding-block:18px 8px;font-size:15px}
+
+/* controls */
+.ctl{position:sticky;bottom:0;margin-top:18px;background:var(--bar);color:#eaf4ff;padding-block:12px calc(12px + env(safe-area-inset-bottom,0px))}
+.ctl .band{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+#play{width:72px;height:72px;border-radius:50%;background:var(--go);display:grid;place-items:center;box-shadow:0 5px 0 #0b6b3f}
+#play.on{background:#ff6a3d;box-shadow:0 5px 0 #a8361a}
+.tempo{display:flex;align-items:center;gap:6px}
+.rb{width:48px;height:48px;border-radius:50%;background:#eaf4ff;color:#0c1a2b;font-size:26px;font-weight:800;display:grid;place-items:center}
+.tv{text-align:center;width:5.5em;line-height:1.15}
+.tv strong{display:block;font-size:24px}
+.tv span{font-size:13px;opacity:.85}
+.ctl .tg{height:48px;background:#24364d;color:#eaf4ff}
+.ctl .tg[aria-pressed=true]{background:#ffd23f;color:#0c1a2b}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:520px){.ml{display:none}#play{width:62px;height:62px}.tv{width:4.2em}.ctl .band{gap:10px;justify-content:space-between}.tools{gap:12px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>ドレミのがくふ</h1>
+  <ul class="steps"><li>① がっきを えらぶ</li><li>② がくふを タップ</li><li>③ うえ・したに なぞって たかさを かえる</li></ul>
+</header>
+
+<nav class="band" aria-label="きょく" style="margin-top:14px">
+  <div class="sl" id="songs"></div>
+  <p class="ask" id="ask" hidden><span id="ask-t"></span><button class="tg" id="ask-y">けす</button><button class="tg" id="ask-n">やめる</button></p>
+</nav>
+
+<section class="band tools" aria-label="どうぐ">
+  <div class="grp" id="insts"><span>がっき</span>
+    <button class="tg" data-inst="piano">ピアノ</button>
+    <button class="tg" data-inst="flute">ふえ</button>
+    <button class="tg" data-inst="bell">オルゴール</button>
+    <button class="tg" data-inst="voice">じぶんの こえ</button>
+    <button class="tg" id="vrec">こえを ろくおん</button>
+  </div>
+  <div class="grp" id="lens"><span>ながさ</span>
+    <button class="tg" data-len="1" aria-label="みじかい"><i class="pill" style="width:14px"></i>みじかい</button>
+    <button class="tg" data-len="2" aria-label="ながい"><i class="pill" style="width:28px"></i>ながい</button>
+    <button class="tg" data-len="4" aria-label="とても ながい"><i class="pill" style="width:48px"></i>とても ながい</button>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-st">
+  <div class="bh"><h2 id="h-st">がくふ</h2><span class="sp"></span><button class="tg" id="undo">もどす</button><button class="tg" id="clear">ぜんぶけす</button></div>
+  <div class="sheet" id="sheet"></div>
+  <p id="note" aria-live="polite"></p>
+  <div class="exp">
+    <button class="tg big" id="exp">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      おとの ファイルに する</button>
+    <div class="expo" id="expo" hidden>
+      <audio id="expa" controls></audio>
+      <button class="tg big" id="expsave">ほぞんする</button>
+    </div>
+  </div>
+  <footer>たいこや いろんな おとで リズムを つくるなら <a href="../">おとのつみき</a></footer>
+</section>
+
+<div class="ctl">
+  <div class="band">
+    <button id="play" aria-label="ならす"></button>
+    <div class="tempo">
+      <button class="rb" id="slow" aria-label="ゆっくりにする">−</button>
+      <div class="tv"><strong id="bpm">100</strong><span id="bpmw">ふつう</span></div>
+      <button class="rb" id="fast" aria-label="はやくする">＋</button>
+    </div>
+    <span class="sp"></span>
+    <button class="tg" id="metro" aria-pressed="true" aria-label="メトロノーム">
+      <svg width="20" height="22" viewBox="0 0 20 22"><path d="M6 1h8l5 20H1z" fill="currentColor" opacity=".35"/><path d="M10 17 15 4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <span class="ml">メトロノーム</span></button>
+  </div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const ctx=new (window.AudioContext||window.webkitAudioContext)();
+const MIDI=[60,62,64,65,67,69,71,72,74,76,77,79,81]; // 0 = low ド … 12 = high ラ
+const NAMES=['ド','レ','ミ','ファ','ソ','ラ','シ'];
+const COL=['#ff4b4b','#ff9a1f','#ffd21f','#2fbf4f','#22aef0','#4a63ff','#a654ff'];
+const TXT=['#fff','#2b1a0f','#2b1a0f','#fff','#0c1a2b','#fff','#fff'];
+const COLS=32,CW=48,LEFT=104,TOP=30,STEP=20,H=TOP*2+STEP*12,W=LEFT+COLS*CW+16,MAXREC=4000;
+const yOf=p=>TOP+(12-p)*STEP;
+const hz=m=>440*2**((m-69)/12);
+const ICON={play:'<svg width="34" height="34" viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z" fill="#fff"/></svg>',stop:'<svg width="30" height="30" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="#fff"/></svg>'};
+const PEN='<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/></svg>';
+
+let notes=[],inst='piano',len=1,bpm=100,metro=true,voice=null;
+const hist=[];
+let playing=false,step=0,nextTime=0,timer=0,cur=-1;const queue=[];
+
+/* sample song: a well-known folk tune, simplified to one note per beat */
+const SAMPLE=[[0,0,1],[1,1,1],[2,2,1],[3,3,1],[4,2,1],[5,1,1],[6,0,2],[8,2,1],[9,3,1],[10,4,1],[11,5,1],[12,4,1],[13,3,1],[14,2,2],[16,0,2],[18,0,2],[20,0,2],[22,0,2],[24,0,1],[25,1,1],[26,2,1],[27,3,1],[28,2,1],[29,1,1],[30,0,2]].map(([c,p,l])=>({c,p,l}));
+notes=SAMPLE.map(n=>({...n}));
+
+/* ---------- audio ---------- */
+function session(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
+function silentWav(){const n=4000,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+let keep=null,rec=null,busy=false;
+function unlock(){
+  if(!rec&&!busy)session('playback');
+  if(!keep){try{keep=new Audio(silentWav());keep.loop=true;keep.setAttribute('playsinline','');const pr=keep.play();if(pr)pr.catch(()=>{keep=null})}catch(e){keep=null}}
+  if(ctx.state!=='running'){try{ctx.resume()}catch(e){}try{const s=ctx.createBufferSource();s.buffer=ctx.createBuffer(1,1,ctx.sampleRate);s.connect(ctx.destination);s.start(0)}catch(e){}}
+}
+for(const ev of['pointerdown','touchend','click','keydown'])addEventListener(ev,unlock,true);
+
+function tone(ac,m,t,dur){
+  const f=hz(m),out=ac.createGain(),g=out.gain;out.connect(ac.destination);
+  if(inst==='voice'&&voice){
+    const s=ac.createBufferSource();s.buffer=voice;s.playbackRate.value=2**((m-67)/12);s.connect(out);
+    g.setValueAtTime(.9,t);g.setValueAtTime(.9,t+dur);g.linearRampToValueAtTime(0,t+dur+.08);s.start(t);s.stop(t+dur+.1);return;
+  }
+  let end=dur+.3;
+  const osc=(type,fr,v)=>{const o=ac.createOscillator(),og=ac.createGain();o.type=type;o.frequency.value=fr;og.gain.value=v;o.connect(og).connect(out);o.start(t);o.stop(t+end);return o};
+  if(inst==='flute'){
+    end=dur+.15;g.setValueAtTime(0,t);g.linearRampToValueAtTime(.32,t+.06);g.setValueAtTime(.32,t+dur);g.linearRampToValueAtTime(0,t+dur+.12);
+    const o=osc('sine',f,1);osc('sine',f*2,.1);
+    const lfo=ac.createOscillator(),lg=ac.createGain();lfo.frequency.value=5;lg.gain.value=f*.006;lfo.connect(lg).connect(o.frequency);lfo.start(t);lfo.stop(t+end);
+  }else if(inst==='bell'){
+    end=dur+.6;g.setValueAtTime(.32,t);g.exponentialRampToValueAtTime(.06,t+dur);g.exponentialRampToValueAtTime(.001,t+end);
+    osc('sine',f*2,1);osc('sine',f*5.52,.2);osc('sine',f*8.9,.06);
+  }else{
+    g.setValueAtTime(0,t);g.linearRampToValueAtTime(.4,t+.006);g.exponentialRampToValueAtTime(.1,t+Math.max(.05,Math.min(dur,.5)));g.setValueAtTime(.1,t+dur);g.linearRampToValueAtTime(0,t+dur+.25);
+    osc('triangle',f,.8);osc('sine',f*2,.25);osc('sine',f*3,.08);
+  }
+}
+function click(ac,t,acc){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=acc?1600:1000;g.gain.setValueAtTime(acc?.25:.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.06)}
+function preview(p){unlock();tone(ctx,MIDI[p],ctx.currentTime+.01,.35)}
+
+function tick(){
+  const spb=60/bpm;
+  while(nextTime<ctx.currentTime+.12){
+    if(metro)click(ctx,nextTime,step%4===0);
+    for(const n of notes)if(n.c===step)tone(ctx,MIDI[n.p],nextTime,n.l*spb*.95);
+    queue.push({s:step,t:nextTime});
+    nextTime+=spb;step=(step+1)%COLS;
+  }
+}
+function frame(){
+  if(!playing)return;
+  while(queue.length&&queue[0].t<=ctx.currentTime){cur=queue.shift().s;showNow()}
+  requestAnimationFrame(frame);
+}
+function showNow(){
+  const ph=$('#ph');if(!ph)return;
+  ph.setAttribute('x',cur<0?-999:LEFT+cur*CW);
+  document.querySelectorAll('#ng .nt').forEach(g=>{const c=+g.dataset.c,l=+g.dataset.l;g.style.opacity=playing&&cur>=c&&cur<c+l?'.75':''});
+  if(playing&&cur>=0){const sh=$('#sheet'),x=LEFT+cur*CW;if(x<sh.scrollLeft+LEFT||x>sh.scrollLeft+sh.clientWidth-CW*2)sh.scrollLeft=x-LEFT-CW}
+}
+function togglePlay(){
+  if(playing){playing=false;clearInterval(timer);queue.length=0;cur=-1;showNow()}
+  else{unlock();check();playing=true;step=0;nextTime=ctx.currentTime+.08;tick();timer=setInterval(tick,25);requestAnimationFrame(frame);$('#sheet').scrollLeft=0}
+  $('#play').innerHTML=playing?ICON.stop:ICON.play;$('#play').classList.toggle('on',playing);$('#play').setAttribute('aria-label',playing?'とめる':'ならす');
+}
+function stopPlay(){if(playing)togglePlay()}
+function check(){setTimeout(()=>{if(ctx.state!=='running')say('おとが でないときは、マナーモード（おとを けす スイッチ）を オフにして、もういちど ▶ をおしてね')},600)}
+
+/* ---------- staff ---------- */
+function drawStaff(){
+  let h=`<svg id="st" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="がくふ。タップで おんぷを おく">`;
+  for(let b=1;b<COLS/4;b+=2)h+=`<rect class="alt" x="${LEFT+b*4*CW}" y="0" width="${4*CW}" height="${H}"/>`;
+  h+=`<rect id="ph" class="ph" x="-999" y="0" width="${CW}" height="${H}"/>`;
+  for(const p of[0,12])h+=`<line class="lg" x1="${LEFT}" x2="${W-16}" y1="${yOf(p)}" y2="${yOf(p)}"/>`;
+  for(const p of[2,4,6,8,10])h+=`<line class="ln" x1="10" x2="${W-16}" y1="${yOf(p)}" y2="${yOf(p)}"/>`;
+  for(let b=0;b<=COLS/4;b++){const x=b===COLS/4?W-16:LEFT+b*4*CW;h+=`<line class="bl" x1="${x}" x2="${x}" y1="${yOf(10)}" y2="${yOf(2)}"/>`;if(b<COLS/4)h+=`<text class="bn" x="${x+6}" y="14">${b+1}</text>`}
+  h+=`<text class="clef" x="12" y="${yOf(3)}" font-size="${STEP*6.4}">&#x1D11E;</text>`;
+  h+=`<g id="ng"></g></svg>`;
+  $('#sheet').innerHTML=h;
+  bindStaff();drawNotes();
+}
+function noteSvg(n,cls){
+  const x=LEFT+n.c*CW+5,w=n.l*CW-10,y=yOf(n.p),k=n.p%7;
+  return `<g class="nt ${cls||''}" data-c="${n.c}" data-l="${n.l}"><rect x="${x}" y="${y-16}" width="${w}" height="32" rx="16" fill="${COL[k]}"/><text x="${x+w/2}" y="${y}" fill="${TXT[k]}">${NAMES[k]}</text></g>`;
+}
+let drag=null;
+function drawNotes(){
+  let h=notes.filter(n=>!(drag&&drag.hit===n&&drag.moved)).map(n=>noteSvg(n)).join('');
+  if(drag&&(!drag.hit||drag.moved))h+=noteSvg({c:drag.c,p:drag.p,l:drag.hit?drag.hit.l:Math.min(len,COLS-drag.c)},'gh');
+  $('#ng').innerHTML=h;showNow();
+}
+function pos(e){const r=$('#st').getBoundingClientRect();return{c:Math.floor((e.clientX-r.left-LEFT)/CW),p:Math.max(0,Math.min(12,12-Math.round((e.clientY-r.top-TOP)/STEP)))}}
+function bindStaff(){
+  const st=$('#st');
+  st.addEventListener('pointerdown',e=>{
+    const {c,p}=pos(e);if(c<0||c>=COLS)return;
+    const hit=notes.find(n=>c>=n.c&&c<n.c+n.l&&n.p===p);
+    drag={c:hit?hit.c:c,p,hit,moved:false};
+    try{st.setPointerCapture(e.pointerId)}catch(_){}
+    if(!hit)preview(p);
+    drawNotes();
+  });
+  st.addEventListener('pointermove',e=>{
+    if(!drag)return;const {p}=pos(e);
+    if(p!==drag.p){drag.p=p;drag.moved=true;preview(p);drawNotes()}
+  });
+  st.addEventListener('pointerup',()=>{
+    if(!drag)return;const d=drag;drag=null;save();
+    if(d.hit&&!d.moved)notes=notes.filter(n=>n!==d.hit);
+    else{
+      const l=d.hit?d.hit.l:Math.min(len,COLS-d.c);
+      notes=notes.filter(n=>n!==d.hit&&(n.c+n.l<=d.c||n.c>=d.c+l));
+      notes.push({c:d.c,p:d.p,l});notes.sort((a,b)=>a.c-b.c);
+    }
+    changed();
+  });
+  st.addEventListener('pointercancel',()=>{drag=null;drawNotes()});
+}
+function changed(){drawNotes();store();if(wav)hideWav()}
+
+/* ---------- voice instrument ---------- */
+async function toggleRec(){
+  unlock();
+  if(rec){rec.mr.stop();return}
+  if(busy)return;
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return noMic(null);
+  busy=true;session('play-and-record');
+  let stream,mr;const chunks=[];
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});mr=new MediaRecorder(stream)}
+  catch(e){busy=false;stream?.getTracks().forEach(t=>t.stop());session('playback');return noMic(e)}
+  busy=false;
+  mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  mr.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop());session('playback');
+    clearTimeout(rec.to);rec=null;recUI(false);
+    try{
+      const b=tidy(await ctx.decodeAudioData(await new Blob(chunks,{type:mr.mimeType||'audio/webm'}).arrayBuffer()));
+      if(!b)return say('こえが ちいさすぎたよ。もういちど やってみてね');
+      voice=b;inst='voice';renderInst();storeVoice();preview(4);
+      say('じぶんの こえの がっきが できたよ！ がくふを タップしてみてね');
+    }catch(e){say('うまく とれなかったよ。もういちど やってみてね')}
+  };
+  mr.start();rec={mr,to:setTimeout(()=>rec&&rec.mr.stop(),MAXREC)};
+  recUI(true);say('「あー」や「ぽん」など みじかく こえを だしてね。もういちど おすと とまるよ');
+}
+function recUI(on){$('#vrec').classList.toggle('on',on);$('#vrec').textContent=on?'とめる':(voice?'こえを とりなおす':'こえを ろくおん')}
+function noMic(err){
+  const nm=err&&err.name;
+  say((!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)?'このがめんでは マイクが つかえないよ。Safari や Chrome で ひらいてね。'
+    :!window.MediaRecorder?'この ブラウザでは ろくおん できないよ。'
+    :nm==='NotAllowedError'?'マイクが「きょかしない」に なっているよ。iPhone なら アドレスバーの「ぁあ」→「Webサイトの設定」→「マイク」を「許可」にしてね。'
+    :nm==='NotFoundError'?'マイクが みつからないよ。':'マイクが つかえなかったよ（'+(nm||'?')+'）。');
+}
+function tidy(b){
+  const sr=b.sampleRate,n=b.length,m=new Float32Array(n);
+  for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)m[i]+=d[i]/b.numberOfChannels}
+  let pk=0;for(let i=0;i<n;i++)pk=Math.max(pk,Math.abs(m[i]));
+  if(pk<.01)return null;
+  let a=0;while(a<n&&Math.abs(m[a])<pk*.15)a++;
+  let z=n-1;while(z>a&&Math.abs(m[z])<pk*.06)z--;
+  a=Math.max(0,a-Math.floor(sr*.008));z=Math.min(n,z+Math.floor(sr*.08),a+Math.floor(sr*2.5));
+  const len=z-a,o=ctx.createBuffer(1,len,sr),d=o.getChannelData(0),g=.9/pk,f=Math.floor(sr*.03);
+  for(let i=0;i<len;i++)d[i]=m[a+i]*g*Math.min(1,(len-i)/f);
+  return o;
+}
+function renderInst(){
+  document.querySelectorAll('[data-inst]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.inst===inst);b.hidden=b.dataset.inst==='voice'&&!voice});
+  recUI(!!rec);
+  document.querySelectorAll('[data-len]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.len===len));
+}
+
+/* ---------- WAV ---------- */
+let wav=null;
+async function exportSong(){
+  if(!notes.length)return say('さきに がくふに おんぷを ならべてね');
+  stopPlay();$('#exp').disabled=true;say('ファイルを つくっているよ…');
+  try{
+    const sr=ctx.sampleRate,spb=60/bpm,oc=new OfflineAudioContext(1,Math.ceil((COLS*spb+1.2)*sr),sr);
+    for(let i=0;i<COLS;i++)if(metro)click(oc,i*spb,i%4===0);
+    for(const n of notes)tone(oc,MIDI[n.p],n.c*spb,n.l*spb*.95);
+    const out=(await oc.startRendering()).getChannelData(0);
+    let pk=0;for(const v of out)pk=Math.max(pk,Math.abs(v));
+    const g=pk>.98?.95/pk:1,v=new DataView(new ArrayBuffer(44+out.length*2)),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+    w(0,'RIFF');v.setUint32(4,36+out.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,out.length*2,true);
+    for(let i=0;i<out.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,out[i]*g))*32767,true);
+    const fname=(name(song)||'きょく').replace(/[\\/:*?"<>|]/g,'_')+'.wav';
+    wav=new File([v.buffer],fname,{type:'audio/wav'});
+    const a=$('#expa');if(a.src)URL.revokeObjectURL(a.src);a.src=URL.createObjectURL(wav);
+    $('#expo').hidden=false;$('#expsave').textContent=`「${fname}」を ほぞんする`;
+    say('できたよ！ きいてみて、よければ「ほぞんする」を おしてね');
+  }catch(e){say('ファイルが つくれなかったよ')}
+  $('#exp').disabled=false;
+}
+async function saveWav(){
+  if(!wav)return;
+  try{if(navigator.canShare?.({files:[wav]})){await navigator.share({files:[wav]});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(wav);a.download=wav.name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+function hideWav(){wav=null;$('#expo').hidden=true}
+
+/* ---------- songs, saved in this device's browser ---------- */
+let ready=false,saveT=0,dbp=null,songs=[],song=1,songNo=1,delAsk=false,editing=false,blurT=0;
+function idb(){return dbp||(dbp=new Promise((ok,ng)=>{const q=indexedDB.open('doremi-gakufu',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)}))}
+async function kv(mode,key,val){const db=await idb();return new Promise((ok,ng)=>{const st=db.transaction('kv',mode).objectStore('kv'),q=mode==='readonly'?st.get(key):val===undefined?st.delete(key):st.put(val,key);q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
+const get=k=>kv('readonly',k),put=(k,v)=>kv('readwrite',k,v),del=k=>kv('readwrite',k);
+const snap=()=>({v:1,notes,bpm,metro,inst,len});
+function apply(d){
+  notes=Array.isArray(d.notes)?d.notes:[];bpm=d.bpm||100;metro=d.metro!==false;inst=d.inst||'piano';len=d.len||1;
+  if(inst==='voice'&&!voice)inst='piano';
+  hist.length=0;setBpm(bpm);$('#metro').setAttribute('aria-pressed',metro);renderInst();drawNotes();if(wav)hideWav();
+}
+function store(){if(!ready)return;clearTimeout(saveT);saveT=setTimeout(flush,400)}
+async function flush(){clearTimeout(saveT);if(!ready)return;try{await put('song:'+song,snap());await putIdx()}catch(e){}}
+const putIdx=()=>put('songs',{v:1,song,songNo,songs});
+function storeVoice(){try{put('voice',{sr:voice.sampleRate,data:voice.getChannelData(0).slice()}).catch(()=>{})}catch(e){}store()}
+async function restore(){
+  let back=false;
+  try{
+    const vd=await get('voice');if(vd){voice=ctx.createBuffer(1,vd.data.length,vd.sr);voice.getChannelData(0).set(vd.data)}
+    let idx=await get('songs');
+    if(!idx){await put('song:1',snap());idx={song:1,songNo:1,songs:[{id:1,name:'かえるのうた（おためし）'}]}}else back=true;
+    ({song,songNo,songs}=idx);
+    const d=await get('song:'+song);if(d)apply(d);
+    await putIdx();
+  }catch(e){songs=[{id:1,name:'かえるのうた（おためし）'}];song=1;songNo=1;back=false}
+  ready=true;renderSongs();renderInst();
+  if(back)say(`「${name(song)}」の つづきから あそべるよ`);
+  try{navigator.storage?.persist?.()}catch(e){}
+}
+const name=id=>songs.find(x=>x.id===id)?.name||'';
+function renderSongs(){
+  $('#songs').innerHTML=songs.map(x=>x.id===song&&editing?`<span class="sgw"><input id="sname" maxlength="20" value="${esc(x.name)}" aria-label="きょくの なまえ" enterkeyhint="done"><button class="sg ok" id="sok">きめる</button></span>`:`<span class="sgw"><button class="sg" data-song="${x.id}" aria-pressed="${x.id===song}"${x.id===song?' aria-label="'+esc(x.name)+'（なまえを かえる）"':''}>${esc(x.name)}${x.id===song?PEN:''}</button>${x.id===song&&songs.length>1?`<button class="sdel" id="sdel" aria-label="${esc(x.name)}をけす">×</button>`:''}</span>`).join('')+'<button class="sg add" id="newsong">＋ あたらしいきょく</button>';
+  $('#ask').hidden=!delAsk;$('#ask-t').textContent=`「${name(song)}」を けしても いい？`;
+  if(editing){clearTimeout(blurT);const i=$('#sname');i.focus();i.select()}
+}
+function rename(){
+  if(!editing)return;editing=false;
+  const v=($('#sname')?.value||'').trim().slice(0,20),x=songs.find(x=>x.id===song);
+  if(v&&x&&v!==x.name){x.name=v;putIdx().catch(()=>{});say(`なまえは「${v}」に なったよ`)}
+  renderSongs();
+}
+async function openSong(id,keepOld){
+  stopPlay();if(keepOld)await flush();
+  song=id;delAsk=false;editing=false;
+  try{const d=await get('song:'+id);if(d)apply(d)}catch(e){}
+  await flush();renderSongs();say(`「${name(id)}」だよ`);
+}
+async function newSong(){
+  stopPlay();await flush();
+  songNo++;song=songNo;songs.push({id:song,name:'きょく '+song});delAsk=false;
+  notes=[];hist.length=0;drawNotes();if(wav)hideWav();
+  await flush();editing=true;renderSongs();say('あたらしい きょくだよ。なまえを つけてね（そのままでも いいよ）');
+}
+async function deleteSong(){
+  const id=song;songs=songs.filter(x=>x.id!==id);delAsk=false;
+  try{await del('song:'+id)}catch(e){}
+  await openSong(songs[songs.length-1].id,false);
+}
+
+/* ---------- helpers ---------- */
+function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function say(t){$('#note').textContent=t}
+function save(){hist.push(notes.map(n=>({...n})));if(hist.length>50)hist.shift()}
+function setBpm(v){bpm=Math.max(60,Math.min(180,v));$('#bpm').textContent=bpm;$('#bpmw').textContent=bpm<90?'ゆっくり':bpm<130?'ふつう':'はやい';store();if(wav)hideWav()}
+
+/* ---------- events ---------- */
+$('#insts').addEventListener('click',e=>{
+  if(e.target.closest('#vrec'))return toggleRec();
+  const b=e.target.closest('[data-inst]');if(!b)return;
+  inst=b.dataset.inst;renderInst();preview(4);store();if(wav)hideWav();
+});
+$('#lens').addEventListener('click',e=>{const b=e.target.closest('[data-len]');if(!b)return;len=+b.dataset.len;renderInst();store()});
+$('#songs').addEventListener('click',e=>{
+  if(!ready)return;
+  if(e.target.closest('#newsong')){rename();return newSong()}
+  if(e.target.closest('#sok'))return rename();
+  if(e.target.closest('#sdel')){delAsk=true;editing=false;return renderSongs()}
+  const b=e.target.closest('[data-song]');if(!b)return;
+  if(+b.dataset.song===song){editing=true;delAsk=false;return renderSongs()}
+  rename();openSong(+b.dataset.song,true);
+});
+$('#songs').addEventListener('keydown',e=>{if(e.target.id!=='sname')return;if(e.key==='Enter'){e.preventDefault();rename()}if(e.key==='Escape'){editing=false;renderSongs()}});
+$('#songs').addEventListener('focusout',e=>{if(e.target.id==='sname')blurT=setTimeout(rename,250)});
+$('#ask-y').addEventListener('click',deleteSong);
+$('#ask-n').addEventListener('click',()=>{delAsk=false;renderSongs()});
+$('#undo').addEventListener('click',()=>{const n=hist.pop();if(n){notes=n;changed()}});
+$('#clear').addEventListener('click',()=>{save();notes=[];changed();say('まっさらになったよ。「もどす」で もとにもどせるよ')});
+$('#exp').addEventListener('click',exportSong);
+$('#expsave').addEventListener('click',saveWav);
+$('#play').addEventListener('click',togglePlay);
+$('#slow').addEventListener('click',()=>setBpm(bpm-10));
+$('#fast').addEventListener('click',()=>setBpm(bpm+10));
+$('#metro').addEventListener('click',e=>{metro=!metro;e.currentTarget.setAttribute('aria-pressed',metro);store();if(wav)hideWav()});
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();togglePlay()}});
+addEventListener('pagehide',flush);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+
+$('#play').innerHTML=ICON.play;
+drawStaff();renderInst();renderSongs();
+say('おためしの きょくが はいっているよ。▶ をおして きいてみよう');
+restore();
+}
+</script>
+</body>
+</html>
