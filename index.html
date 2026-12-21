@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>おとのつみき</title>
-<meta name="claude:search" content="子ども向けの音楽づくりページ。好きな音をマイクで録音し、できた音のキャラクターをえらんで、4小節のマス目に何度でも並べて曲をつくる。うしろではメトロノームが一定のリズムを刻む。黄色い地に丸い色とりどりの音のつみきが並ぶ、ステップシーケンサーやリズムマシンのようなおもちゃ風の見た目。">
+<meta name="claude:search" content="子ども向けの音楽づくりページ。好きな音をマイクで録音し、できた音のキャラクターをえらんで、4小節のマス目に何度でも並べて曲をつくる。曲はいくつも分けて端末に保存でき、つづきから遊べる。うしろではメトロノームが一定のリズムを刻む。黄色い地に丸い色とりどりの音のつみきが並ぶ、ステップシーケンサーやリズムマシンのようなおもちゃ風の見た目。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -50,6 +50,18 @@ section{margin-top:20px}
 #note label{display:inline-block;margin-left:8px;background:var(--ink);color:var(--card);border-radius:99px;padding:8px 16px}
 #file{position:absolute;width:1px;height:1px;opacity:0}
 
+/* songs */
+.songs{margin-top:16px}
+.sl{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 10px;scrollbar-width:none}
+.sgw{position:relative;flex:none}
+.sg{flex:none;height:44px;padding:0 18px;border-radius:99px;background:var(--card);font-weight:800;white-space:nowrap}
+.sg[aria-pressed=true]{background:var(--ink);color:var(--bg);padding-right:40px}
+.sg.add{background:transparent;border:3px dashed var(--ink)}
+.sdel{position:absolute;right:6px;top:7px;width:30px;height:30px;border-radius:50%;background:var(--bg);color:var(--ink);font-weight:800;font-size:17px;line-height:1}
+.ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0;background:var(--card);border-radius:20px;padding:10px 14px;font-weight:800}
+.ask[hidden]{display:none}
+.ask .tg{height:44px}#ask-y{background:var(--rec);color:#fff}
+
 /* board */
 .board{display:flex;flex-wrap:wrap;gap:12px;background:var(--card);border-radius:28px;padding:14px}
 .barbox{background:var(--bar);border-radius:18px;padding:8px}
@@ -90,6 +102,11 @@ section{margin-top:20px}
   <h1>おとのつみき</h1>
   <ul class="steps"><li>① ろくおんする</li><li>② おとをえらぶ</li><li>③ マスにならべる</li></ul>
 </header>
+
+<nav class="band songs" aria-label="きょく">
+  <div class="sl" id="songs"></div>
+  <p class="ask" id="ask" hidden><span id="ask-t"></span><button class="tg" id="ask-y">けす</button><button class="tg lt" id="ask-n">やめる</button></p>
+</nav>
 
 <section class="band" aria-labelledby="h-snd">
   <h2 id="h-snd">おと</h2>
@@ -292,32 +309,77 @@ function renderBoard(){
 }
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function say(t){$('#note').textContent=t}
-/* keep the song in this device's browser (IndexedDB) */
-let ready=false,saveT=0;
-function idb(){return new Promise((ok,ng)=>{const q=indexedDB.open('oto-tsumiki',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
-async function kv(mode,val){const db=await idb();return new Promise((ok,ng)=>{const t=db.transaction('kv',mode),st=t.objectStore('kv'),q=mode==='readonly'?st.get('song'):st.put(val,'song');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
-function store(){
-  if(!ready)return;clearTimeout(saveT);
-  saveT=setTimeout(()=>{try{kv('readwrite',{v:1,bpm,metro,sel,nextId,colorI,grid,sounds:sounds.map(x=>({id:x.id,name:x.name,color:x.color,sr:x.buf.sampleRate,data:x.buf.getChannelData(0).slice()}))}).catch(()=>{})}catch(e){}},400);
+/* songs are kept in this device's browser (IndexedDB): 'songs' = list, 'song:<id>' = one song */
+let ready=false,saveT=0,dbp=null,songs=[],song=1,songNo=1,delAsk=false;
+function idb(){return dbp||(dbp=new Promise((ok,ng)=>{const q=indexedDB.open('oto-tsumiki',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)}))}
+async function kv(mode,key,val){const db=await idb();return new Promise((ok,ng)=>{const st=db.transaction('kv',mode).objectStore('kv'),q=mode==='readonly'?st.get(key):val===undefined?st.delete(key):st.put(val,key);q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
+const get=k=>kv('readonly',k),put=(k,v)=>kv('readwrite',k,v),del=k=>kv('readwrite',k);
+function snap(){return {v:1,bpm,metro,sel,nextId,colorI,grid,sounds:sounds.map(x=>({id:x.id,name:x.name,color:x.color,sr:x.buf.sampleRate,data:x.buf.getChannelData(0).slice()}))}}
+function apply(d){
+  sounds=d.sounds.map(x=>{const b=ctx.createBuffer(1,x.data.length,x.sr);b.getChannelData(0).set(x.data);return {id:x.id,name:x.name,color:x.color,buf:b}});
+  grid=d.grid;nextId=d.nextId;colorI=d.colorI;sel=sounds.some(x=>x.id===d.sel)?d.sel:(sounds[0]?.id??null);
+  hist.length=0;setBpm(d.bpm);metro=d.metro!==false;$('#metro').setAttribute('aria-pressed',metro);
+  renderChips();renderBoard();
 }
+function store(){if(!ready)return;clearTimeout(saveT);saveT=setTimeout(flush,400)}
+async function flush(){clearTimeout(saveT);if(!ready)return;try{await put('song:'+song,snap());await putIdx()}catch(e){}}
+const putIdx=()=>put('songs',{v:2,song,songNo,songs});
 async function restore(){
+  let back=false;
   try{
-    const d=await kv('readonly');
-    if(d&&d.v===1&&Array.isArray(d.sounds)){
-      sounds=d.sounds.map(x=>{const b=ctx.createBuffer(1,x.data.length,x.sr);b.getChannelData(0).set(x.data);return {id:x.id,name:x.name,color:x.color,buf:b}});
-      grid=d.grid;nextId=d.nextId;colorI=d.colorI;sel=sounds.some(x=>x.id===d.sel)?d.sel:(sounds[0]?.id??null);
-      setBpm(d.bpm);metro=d.metro!==false;$('#metro').setAttribute('aria-pressed',metro);
-      renderChips();renderBoard();say('まえの つづきから あそべるよ');
-    }
-  }catch(e){}
-  ready=true;
+    let idx=await get('songs');
+    if(!idx){
+      const old=await get('song');back=!!old;
+      await put('song:1',old&&old.v===1?old:snap());
+      idx={song:1,songNo:1,songs:[{id:1,name:'きょく 1'}]};
+    }else back=true;
+    ({song,songNo,songs}=idx);
+    const d=await get('song:'+song);if(d)apply(d);
+    await putIdx();
+  }catch(e){songs=[{id:1,name:'きょく 1'}];song=1;songNo=1;back=false}
+  ready=true;renderSongs();
+  if(back)say(`「${name(song)}」の つづきから あそべるよ`);
   try{navigator.storage?.persist?.()}catch(e){}
+}
+const name=id=>songs.find(x=>x.id===id)?.name||'';
+function renderSongs(){
+  $('#songs').innerHTML=songs.map(x=>`<span class="sgw"><button class="sg" data-song="${x.id}" aria-pressed="${x.id===song}">${esc(x.name)}</button>${x.id===song&&songs.length>1?`<button class="sdel" id="sdel" aria-label="${esc(x.name)}をけす">×</button>`:''}</span>`).join('')+'<button class="sg add" id="newsong">＋ あたらしいきょく</button>';
+  $('#ask').hidden=!delAsk;
+  $('#ask-t').textContent=`「${name(song)}」を けしても いい？`;
+}
+function stopPlay(){if(playing)togglePlay()}
+async function openSong(id,keepOld){
+  stopPlay();if(keepOld)await flush();
+  song=id;delAsk=false;
+  try{const d=await get('song:'+id);if(d)apply(d)}catch(e){}
+  await flush();renderSongs();say(`「${name(id)}」だよ`);
+}
+async function newSong(){
+  stopPlay();await flush();
+  songNo++;song=songNo;songs.push({id:song,name:'きょく '+song});delAsk=false;
+  grid=grid.map(r=>r.map(()=>0));hist.length=0;renderBoard();
+  await flush();renderSongs();say('あたらしい きょくだよ。いままでの おとも つかえるよ');
+}
+async function deleteSong(){
+  const id=song;songs=songs.filter(x=>x.id!==id);delAsk=false;
+  try{await del('song:'+id)}catch(e){}
+  await openSong(songs[songs.length-1].id,false);
 }
 function save(){hist.push(grid.map(r=>r.slice()));if(hist.length>50)hist.shift()}
 function setBpm(v){bpm=Math.max(60,Math.min(180,v));store();$('#bpm').textContent=bpm;$('#bpmw').textContent=bpm<90?'ゆっくり':bpm<130?'ふつう':'はやい'}
 
 /* events */
 $('#rec').addEventListener('click',toggleRec);
+$('#songs').addEventListener('click',e=>{
+  if(!ready)return;
+  if(e.target.closest('#newsong'))return newSong();
+  if(e.target.closest('#sdel')){delAsk=true;return renderSongs()}
+  const b=e.target.closest('[data-song]');if(b&&+b.dataset.song!==song)openSong(+b.dataset.song,true);
+});
+$('#ask-y').addEventListener('click',deleteSong);
+$('#ask-n').addEventListener('click',()=>{delAsk=false;renderSongs()});
+addEventListener('pagehide',flush);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 $('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)useBlob(f);e.target.value=''});
 $('#chips').addEventListener('click',e=>{
   const d=e.target.closest('[data-del]');
