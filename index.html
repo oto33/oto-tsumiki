@@ -77,6 +77,17 @@ section{margin-top:20px}
 .cell.now{background:var(--now);transform:scale(1.06)}
 .cell .face{border-radius:50%;background:var(--c);box-shadow:0 3px 0 rgba(0,0,0,.2)}
 .cell .face b{border-width:0 0 2px}
+.sask{margin-top:10px}.sask .lt{box-shadow:inset 0 0 0 3px var(--ink)}#sask-y{background:var(--rec);color:#fff}
+/* face variations so many sounds stay easy to tell apart */
+.face.f1 b{left:42%;width:16%;height:16%;top:57%;border-width:3px;border-radius:50%}
+.face.f2 i{background:none;border-top:3px solid #1d1208;border-radius:50% 50% 0 0;height:10%;top:40%}
+.face.f3 b{left:36%;width:28%;top:62%;height:0;border-radius:2px}
+.face.f3::before,.face.f3::after{content:"";position:absolute;top:56%;width:16%;height:10%;border-radius:50%;background:#fff;opacity:.55}
+.face.f3::before{left:12%}.face.f3::after{right:12%}
+.face.f4 i{top:36%;width:13%;height:13%;background:#1d1208}
+.face.f4 i:first-child{left:28%}.face.f4 i:nth-child(2){right:28%}
+.face.f4 b{left:36%;width:28%;top:58%;height:16%;border:0;background:#1d1208;border-radius:0 0 999px 999px}
+.cell .face.f1 b,.cell .face.f2 i{border-width:2px}.cell .face.f2 i{border-width:2px 0 0}
 .cell.now .face{animation:hop .25s}
 
 /* controls */
@@ -132,6 +143,7 @@ section{margin-top:20px}
     </div>
     <div class="chips" id="chips"></div>
   </div>
+  <p class="ask sask" id="sask" hidden><span id="sask-t"></span><button class="tg" id="sask-y">すてる</button><button class="tg lt" id="sask-n">やめる</button></p>
   <p id="note" aria-live="polite"></p>
   <input type="file" id="file" accept="audio/*" capture>
 </section>
@@ -171,10 +183,10 @@ section{margin-top:20px}
 const $=s=>document.querySelector(s);
 const AC=window.AudioContext||window.webkitAudioContext;
 const ctx=new AC();
-const COLORS=['#ff5a7a','#3a8dff','#ffa11f','#9b5cff','#13b8a6','#e84393','#7bbf1a','#ff7043'];
+const COLORS=['#ff4d4d','#2f8bff','#ffc21f','#22b573','#9b5cff','#ff8a1f','#13c4c4','#ff6fb5','#8fce1f','#3a4fd8','#b5652e','#d94ee0'],FACES=5;
 const ROWS=4,STEPS=16,MAXREC=4000;
 const ICON={play:'<svg width="34" height="34" viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z" fill="#fff"/></svg>',stop:'<svg width="30" height="30" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="#fff"/></svg>'};
-const face='<span class="face"><i></i><i></i><b></b></span>';
+const faceOf=x=>`<span class="face f${x.face??((x.id-1)%FACES)}"><i></i><i></i><b></b></span>`;
 
 let sounds=[],nextId=1,sel=null,colorI=0;
 let grid=Array.from({length:ROWS},()=>Array(STEPS).fill(0));
@@ -211,7 +223,7 @@ for(const [n,b] of starters)addSound(b,n,true);
 sel=sounds[0].id;
 
 function addSound(buf,name,quiet){
-  const s={id:nextId++,name:name||('おと'+(sounds.length+1)),color:COLORS[colorI++%COLORS.length],buf};
+  const k=colorI++,s={id:nextId++,name:name||('おと'+(sounds.length+1)),color:COLORS[k%COLORS.length],face:k%FACES,buf};
   sounds.push(s);sel=s.id;
   if(!quiet){renderChips();say(`「${s.name}」ができたよ！マスをタップしてならべてね`)}
   return s;
@@ -316,7 +328,7 @@ function tidy(b){
 /* drawing */
 function renderChips(){
   store();
-  $('#chips').innerHTML=sounds.length?sounds.map(s=>`<div class="chipw"><button class="chip" data-id="${s.id}" style="--c:${s.color}" aria-pressed="${s.id===sel}" aria-label="${esc(s.name)}">${face}</button>${s.id===sel?`<button class="del" data-del="${s.id}" aria-label="${esc(s.name)}をすてる">×</button>`:''}<span>${esc(s.name)}</span></div>`).join(''):'<p class="empty">あかいボタンをおして すきなおとを ろくおんしてね</p>';
+  $('#chips').innerHTML=sounds.length?sounds.map(s=>`<div class="chipw"><button class="chip" data-id="${s.id}" style="--c:${s.color}" aria-pressed="${s.id===sel}" aria-label="${esc(s.name)}">${faceOf(s)}</button>${s.id===sel?`<button class="del" data-del="${s.id}" aria-label="${esc(s.name)}をすてる">×</button>`:''}<span>${esc(s.name)}</span></div>`).join(''):'<p class="empty">あかいボタンをおして すきなおとを ろくおんしてね</p>';
 }
 function renderBoard(){
   let h='';
@@ -324,7 +336,7 @@ function renderBoard(){
     let c='';
     for(let r=0;r<ROWS;r++)for(let k=0;k<4;k++){
       const s=bar*4+k,snd=byId(grid[r][s]);
-      c+=`<button class="cell${k===0?' b1':''}" data-r="${r}" data-s="${s}" aria-label="${bar+1}しょうせつ ${k+1}はくめ ${r+1}だん${snd?' '+esc(snd.name):''}">${snd?face.replace('class="face"',`class="face" style="--c:${snd.color}"`):''}</button>`;
+      c+=`<button class="cell${k===0?' b1':''}" data-r="${r}" data-s="${s}" aria-label="${bar+1}しょうせつ ${k+1}はくめ ${r+1}だん${snd?' '+esc(snd.name):''}">${snd?faceOf(snd).replace('class="face',`style="--c:${snd.color}" class="face`):''}</button>`;
     }
     h+=`<div class="barbox"><p class="bn">${bar+1}</p><div class="cells">${c}</div></div>`;
   }
@@ -337,9 +349,9 @@ let ready=false,saveT=0,dbp=null,songs=[],song=1,songNo=1,delAsk=false,editing=f
 function idb(){return dbp||(dbp=new Promise((ok,ng)=>{const q=indexedDB.open('oto-tsumiki',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)}))}
 async function kv(mode,key,val){const db=await idb();return new Promise((ok,ng)=>{const st=db.transaction('kv',mode).objectStore('kv'),q=mode==='readonly'?st.get(key):val===undefined?st.delete(key):st.put(val,key);q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
 const get=k=>kv('readonly',k),put=(k,v)=>kv('readwrite',k,v),del=k=>kv('readwrite',k);
-function snap(){return {v:1,bpm,metro,sel,nextId,colorI,grid,sounds:sounds.map(x=>({id:x.id,name:x.name,color:x.color,sr:x.buf.sampleRate,data:x.buf.getChannelData(0).slice()}))}}
+function snap(){return {v:1,bpm,metro,sel,nextId,colorI,grid,sounds:sounds.map(x=>({id:x.id,name:x.name,color:x.color,face:x.face,sr:x.buf.sampleRate,data:x.buf.getChannelData(0).slice()}))}}
 function apply(d){
-  sounds=d.sounds.map(x=>{const b=ctx.createBuffer(1,x.data.length,x.sr);b.getChannelData(0).set(x.data);return {id:x.id,name:x.name,color:x.color,buf:b}});
+  sounds=d.sounds.map(x=>{const b=ctx.createBuffer(1,x.data.length,x.sr);b.getChannelData(0).set(x.data);return {id:x.id,name:x.name,color:x.color,face:x.face,buf:b}});
   grid=d.grid;nextId=d.nextId;colorI=d.colorI;sel=sounds.some(x=>x.id===d.sel)?d.sel:(sounds[0]?.id??null);
   hist.length=0;setBpm(d.bpm);metro=d.metro!==false;$('#metro').setAttribute('aria-pressed',metro);
   renderChips();renderBoard();
@@ -464,9 +476,20 @@ $('#ask-n').addEventListener('click',()=>{delAsk=false;renderSongs()});
 addEventListener('pagehide',flush);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 $('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)useBlob(f);e.target.value=''});
+let sdel=0;
+$('#sask-y').addEventListener('click',()=>{
+  const id=sdel;$('#sask').hidden=true;sdel=0;if(!byId(id))return;
+  save();sounds=sounds.filter(s=>s.id!==id);grid=grid.map(r=>r.map(x=>x===id?0:x));sel=sounds[0]?.id??null;renderChips();renderBoard();say('おとを すてたよ');
+});
+$('#sask-n').addEventListener('click',()=>{$('#sask').hidden=true;sdel=0});
 $('#chips').addEventListener('click',e=>{
   const d=e.target.closest('[data-del]');
-  if(d){const id=+d.dataset.del;save();sounds=sounds.filter(s=>s.id!==id);grid=grid.map(r=>r.map(x=>x===id?0:x));sel=sounds[0]?.id??null;renderChips();renderBoard();return}
+  if(d){
+    const id=+d.dataset.del,x=byId(id),used=grid.some(r=>r.includes(id));
+    sdel=id;$('#sask-t').textContent=`「${x.name}」を すてても いい？`+(used?` マスに おいた「${x.name}」も きえるよ。`:'');
+    $('#sask').hidden=false;$('#sask').scrollIntoView({block:'nearest',behavior:'smooth'});return;
+  }
+  $('#sask').hidden=true;sdel=0;
   const c=e.target.closest('.chip');if(!c)return;
   sel=+c.dataset.id;renderChips();preview(sel);
 });
