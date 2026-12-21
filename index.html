@@ -77,6 +77,13 @@ section{margin-top:20px}
 .cell.now{background:var(--now);transform:scale(1.06)}
 .cell .face{border-radius:50%;background:var(--c);box-shadow:0 3px 0 rgba(0,0,0,.2)}
 .cell .face b{border-width:0 0 2px}
+.nmb{font-size:14px;font-weight:800;border-radius:99px;padding:2px 10px;margin-top:2px;background:var(--ink);color:var(--card);display:inline-flex;align-items:center;gap:4px;min-height:32px}
+.nmb::before{content:"";position:absolute;inset:-6px}.nmb{position:relative}
+#snd-name{height:44px;width:9em;border-radius:99px;border:3px solid var(--ink);background:#fff;color:#2b1a0f;font:800 16px "M PLUS Rounded 1c",sans-serif;padding:0 14px}
+#sren-y{background:#18b06a;color:#fff}
+
+.chipw{width:96px}.chipw .del{right:2px}.nmb{max-width:100%}
+.nmb{max-width:100%;display:flex;align-items:center;padding:3px 8px;font-size:13px;gap:3px;border-radius:14px}.nmb svg{flex:none}.nmb .t,.chipw>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25;text-align:center;overflow-wrap:anywhere;max-width:100%}
 .sask{margin-top:10px}.sask .lt{box-shadow:inset 0 0 0 3px var(--ink)}#sask-y{background:var(--rec);color:#fff}
 /* face variations so many sounds stay easy to tell apart */
 .face.f1 b{left:42%;width:16%;height:16%;top:57%;border-width:3px;border-radius:50%}
@@ -144,6 +151,7 @@ section{margin-top:20px}
     <div class="chips" id="chips"></div>
   </div>
   <p class="ask sask" id="sask" hidden><span id="sask-t"></span><button class="tg" id="sask-y">すてる</button><button class="tg lt" id="sask-n">やめる</button></p>
+  <p class="ask sask" id="sren" hidden><label for="snd-name">おとの なまえ</label><input id="snd-name" maxlength="10" enterkeyhint="done"><button class="tg" id="sren-y">きめる</button><button class="tg lt" id="sren-n">やめる</button></p>
   <p id="note" aria-live="polite"></p>
   <input type="file" id="file" accept="audio/*" capture>
 </section>
@@ -328,7 +336,7 @@ function tidy(b){
 /* drawing */
 function renderChips(){
   store();
-  $('#chips').innerHTML=sounds.length?sounds.map(s=>`<div class="chipw"><button class="chip" data-id="${s.id}" style="--c:${s.color}" aria-pressed="${s.id===sel}" aria-label="${esc(s.name)}">${faceOf(s)}</button>${s.id===sel?`<button class="del" data-del="${s.id}" aria-label="${esc(s.name)}をすてる">×</button>`:''}<span>${esc(s.name)}</span></div>`).join(''):'<p class="empty">あかいボタンをおして すきなおとを ろくおんしてね</p>';
+  $('#chips').innerHTML=sounds.length?sounds.map(s=>`<div class="chipw"><button class="chip" data-id="${s.id}" style="--c:${s.color}" aria-pressed="${s.id===sel}" aria-label="${esc(s.name)}">${faceOf(s)}</button>${s.id===sel?`<button class="del" data-del="${s.id}" aria-label="${esc(s.name)}をすてる">×</button>`:''}${s.id===sel?`<button class="nmb" data-ren="${s.id}" aria-label="${esc(s.name)}の なまえを かえる"><span class="t">${esc(s.name)}</span><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/></svg></button>`:`<span>${esc(s.name)}</span>`}</div>`).join(''):'<p class="empty">あかいボタンをおして すきなおとを ろくおんしてね</p>';
 }
 function renderBoard(){
   let h='';
@@ -476,7 +484,14 @@ $('#ask-n').addEventListener('click',()=>{delAsk=false;renderSongs()});
 addEventListener('pagehide',flush);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 $('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)useBlob(f);e.target.value=''});
-let sdel=0;
+let sdel=0,sren=0;
+function renameSound(){
+  const x=byId(sren),v=$('#snd-name').value.trim().slice(0,10);$('#sren').hidden=true;sren=0;
+  if(x&&v&&v!==x.name){x.name=v;renderChips();renderBoard();say(`おとの なまえは「${v}」に なったよ`)}
+}
+$('#sren-y').addEventListener('click',renameSound);
+$('#sren-n').addEventListener('click',()=>{$('#sren').hidden=true;sren=0});
+$('#snd-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameSound()}if(e.key==='Escape'){$('#sren').hidden=true;sren=0}});
 $('#sask-y').addEventListener('click',()=>{
   const id=sdel;$('#sask').hidden=true;sdel=0;if(!byId(id))return;
   save();sounds=sounds.filter(s=>s.id!==id);grid=grid.map(r=>r.map(x=>x===id?0:x));sel=sounds[0]?.id??null;renderChips();renderBoard();say('おとを すてたよ');
@@ -487,9 +502,12 @@ $('#chips').addEventListener('click',e=>{
   if(d){
     const id=+d.dataset.del,x=byId(id),used=grid.some(r=>r.includes(id));
     sdel=id;$('#sask-t').textContent=`「${x.name}」を すてても いい？`+(used?` マスに おいた「${x.name}」も きえるよ。`:'');
-    $('#sask').hidden=false;$('#sask').scrollIntoView({block:'nearest',behavior:'smooth'});return;
+    $('#sren').hidden=true;sren=0;$('#sask').hidden=false;$('#sask').scrollIntoView({block:'nearest',behavior:'smooth'});return;
   }
   $('#sask').hidden=true;sdel=0;
+  const rn=e.target.closest('[data-ren]');
+  if(rn){const x=byId(+rn.dataset.ren);sren=x.id;$('#snd-name').value=x.name;$('#sren').hidden=false;$('#snd-name').focus();$('#snd-name').select();return}
+  $('#sren').hidden=true;sren=0;
   const c=e.target.closest('.chip');if(!c)return;
   sel=+c.dataset.id;renderChips();preview(sel);
 });
