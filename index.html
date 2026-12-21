@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>おとのつみき</title>
-<meta name="claude:search" content="子ども向けの音楽づくりページ。好きな音をマイクで録音し、できた音のキャラクターをえらんで、4小節のマス目に何度でも並べて曲をつくる。曲はいくつも分けて端末に保存でき、つづきから遊べる。うしろではメトロノームが一定のリズムを刻む。黄色い地に丸い色とりどりの音のつみきが並ぶ、ステップシーケンサーやリズムマシンのようなおもちゃ風の見た目。">
+<meta name="claude:search" content="子ども向けの音楽づくりページ。好きな音をマイクで録音し、できた音のキャラクターをえらんで、4小節のマス目に何度でも並べて曲をつくる。曲はいくつも分けて名前をつけて端末に保存でき、つづきから遊べる。うしろではメトロノームが一定のリズムを刻む。黄色い地に丸い色とりどりの音のつみきが並ぶ、ステップシーケンサーやリズムマシンのようなおもちゃ風の見た目。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -57,6 +57,10 @@ section{margin-top:20px}
 .sg{flex:none;height:44px;padding:0 18px;border-radius:99px;background:var(--card);font-weight:800;white-space:nowrap}
 .sg[aria-pressed=true]{background:var(--ink);color:var(--bg);padding-right:40px}
 .sg.add{background:transparent;border:3px dashed var(--ink)}
+.sg svg{display:inline-block;vertical-align:-2px;margin-left:8px}
+.sgw.ed{display:flex;gap:6px}
+#sname{height:44px;width:11em;border-radius:99px;border:3px solid var(--ink);background:var(--card);color:var(--ink);font:800 16px "M PLUS Rounded 1c",sans-serif;padding:0 16px}
+.sg.ok{background:var(--go);color:#fff}
 .sdel{position:absolute;right:6px;top:7px;width:30px;height:30px;border-radius:50%;background:var(--bg);color:var(--ink);font-weight:800;font-size:17px;line-height:1}
 .ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0;background:var(--card);border-radius:20px;padding:10px 14px;font-weight:800}
 .ask[hidden]{display:none}
@@ -310,7 +314,7 @@ function renderBoard(){
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function say(t){$('#note').textContent=t}
 /* songs are kept in this device's browser (IndexedDB): 'songs' = list, 'song:<id>' = one song */
-let ready=false,saveT=0,dbp=null,songs=[],song=1,songNo=1,delAsk=false;
+let ready=false,saveT=0,dbp=null,songs=[],song=1,songNo=1,delAsk=false,editing=false,blurT=0;
 function idb(){return dbp||(dbp=new Promise((ok,ng)=>{const q=indexedDB.open('oto-tsumiki',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)}))}
 async function kv(mode,key,val){const db=await idb();return new Promise((ok,ng)=>{const st=db.transaction('kv',mode).objectStore('kv'),q=mode==='readonly'?st.get(key):val===undefined?st.delete(key):st.put(val,key);q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)})}
 const get=k=>kv('readonly',k),put=(k,v)=>kv('readwrite',k,v),del=k=>kv('readwrite',k);
@@ -343,22 +347,29 @@ async function restore(){
 }
 const name=id=>songs.find(x=>x.id===id)?.name||'';
 function renderSongs(){
-  $('#songs').innerHTML=songs.map(x=>`<span class="sgw"><button class="sg" data-song="${x.id}" aria-pressed="${x.id===song}">${esc(x.name)}</button>${x.id===song&&songs.length>1?`<button class="sdel" id="sdel" aria-label="${esc(x.name)}をけす">×</button>`:''}</span>`).join('')+'<button class="sg add" id="newsong">＋ あたらしいきょく</button>';
+  $('#songs').innerHTML=songs.map(x=>x.id===song&&editing?`<span class="sgw ed"><input id="sname" maxlength="20" value="${esc(x.name)}" aria-label="きょくの なまえ" enterkeyhint="done"><button class="sg ok" id="sok">きめる</button></span>`:`<span class="sgw"><button class="sg" data-song="${x.id}" aria-pressed="${x.id===song}"${x.id===song?' aria-label="'+esc(x.name)+'（なまえを かえる）"':''}>${esc(x.name)}${x.id===song?'<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/></svg>':''}</button>${x.id===song&&songs.length>1?`<button class="sdel" id="sdel" aria-label="${esc(x.name)}をけす">×</button>`:''}</span>`).join('')+'<button class="sg add" id="newsong">＋ あたらしいきょく</button>';
   $('#ask').hidden=!delAsk;
+  if(editing){clearTimeout(blurT);const i=$('#sname');i.focus();i.select()}
   $('#ask-t').textContent=`「${name(song)}」を けしても いい？`;
 }
 function stopPlay(){if(playing)togglePlay()}
 async function openSong(id,keepOld){
   stopPlay();if(keepOld)await flush();
-  song=id;delAsk=false;
+  song=id;delAsk=false;editing=false;
   try{const d=await get('song:'+id);if(d)apply(d)}catch(e){}
   await flush();renderSongs();say(`「${name(id)}」だよ`);
+}
+function rename(){
+  if(!editing)return;editing=false;
+  const v=($('#sname')?.value||'').trim().slice(0,20),x=songs.find(x=>x.id===song);
+  if(v&&x&&v!==x.name){x.name=v;putIdx().catch(()=>{});say(`なまえは「${v}」に なったよ`)}
+  renderSongs();
 }
 async function newSong(){
   stopPlay();await flush();
   songNo++;song=songNo;songs.push({id:song,name:'きょく '+song});delAsk=false;
   grid=grid.map(r=>r.map(()=>0));hist.length=0;renderBoard();
-  await flush();renderSongs();say('あたらしい きょくだよ。いままでの おとも つかえるよ');
+  await flush();editing=true;renderSongs();say('あたらしい きょくだよ。なまえを つけてね（そのままでも いいよ）');
 }
 async function deleteSong(){
   const id=song;songs=songs.filter(x=>x.id!==id);delAsk=false;
@@ -372,10 +383,15 @@ function setBpm(v){bpm=Math.max(60,Math.min(180,v));store();$('#bpm').textConten
 $('#rec').addEventListener('click',toggleRec);
 $('#songs').addEventListener('click',e=>{
   if(!ready)return;
-  if(e.target.closest('#newsong'))return newSong();
-  if(e.target.closest('#sdel')){delAsk=true;return renderSongs()}
-  const b=e.target.closest('[data-song]');if(b&&+b.dataset.song!==song)openSong(+b.dataset.song,true);
+  if(e.target.closest('#newsong')){rename();return newSong()}
+  if(e.target.closest('#sok'))return rename();
+  if(e.target.closest('#sdel')){delAsk=true;editing=false;return renderSongs()}
+  const b=e.target.closest('[data-song]');if(!b)return;
+  if(+b.dataset.song===song){editing=true;delAsk=false;return renderSongs()}
+  rename();openSong(+b.dataset.song,true);
 });
+$('#songs').addEventListener('keydown',e=>{if(e.target.id!=='sname')return;if(e.key==='Enter'){e.preventDefault();rename()}if(e.key==='Escape'){editing=false;renderSongs()}});
+$('#songs').addEventListener('focusout',e=>{if(e.target.id==='sname')blurT=setTimeout(rename,250)});
 $('#ask-y').addEventListener('click',deleteSong);
 $('#ask-n').addEventListener('click',()=>{delAsk=false;renderSongs()});
 addEventListener('pagehide',flush);
