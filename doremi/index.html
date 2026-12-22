@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ドレミのがくふ</title>
-<meta name="claude:search" content="子ども向けのメロディーづくりページ。五線譜の上をタップしてドレミの音符を並べ、ピアノ・ふえ・オルゴール・自分の声の音（名前も変えられる）でメロディーを鳴らす。上下になぞると音の高さが変わり、音の長さも選べる。音符はドは赤、レはオレンジのように色分けされ、トントンリズムで作ったリズムを伴奏として重ねられる。曲は名前をつけて保存したりWAVファイルにできる。楽譜エディタ、作曲アプリ、ピアノロールのような見た目。">
+<meta name="claude:search" content="子ども向けのメロディーづくりページ。五線譜の上をタップしてドレミの音符を並べ、ピアノ・ふえ・オルゴール・自分の声（いくつでも録音でき、名前も変えられる）の音でメロディーを鳴らす。上下になぞると音の高さが変わり、音の長さも選べる。音符はドは赤、レはオレンジのように色分けされ、トントンリズムで作ったリズムを伴奏として重ねられる。曲は名前をつけて保存したりWAVファイルにできる。楽譜エディタ、作曲アプリ、ピアノロールのような見た目。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Music&text=%F0%9D%84%9E&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
@@ -45,6 +45,7 @@ section{margin-top:18px}
 #iren{margin-top:12px}#iren-y{background:var(--go);color:#fff}#iren-n{box-shadow:inset 0 0 0 3px var(--ink)}
 #inst-name{height:44px;width:9em;border-radius:99px;border:3px solid var(--ink);background:var(--paper);color:var(--ink);font:800 16px "M PLUS Rounded 1c",sans-serif;padding:0 14px}
 .acc{flex-basis:100%;flex-wrap:nowrap}.accl{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:none}.accn{margin:0;font-size:15px}
+.vl{display:contents}#vdel{margin-top:12px}#vdel-y{background:var(--rec);color:#fff}#vdel-n{box-shadow:inset 0 0 0 3px var(--ink)}#iren-del{background:var(--paper);color:var(--rec)}
 .ipen{width:44px;padding:0;justify-content:center;margin-left:-4px}
 .pick{margin-top:8px}.pick .tg{background:var(--paper,var(--bg));color:var(--ink)}.pick .pk{flex:0 1 auto;max-width:100%;white-space:normal;text-align:start;height:auto;min-height:44px;padding-block:6px}
 #ask-y{background:var(--rec);color:#fff}
@@ -114,9 +115,9 @@ footer{padding-block:18px 8px;font-size:15px}
     <button class="tg" data-inst="piano">ピアノ</button>
     <button class="tg" data-inst="flute">ふえ</button>
     <button class="tg" data-inst="bell">オルゴール</button>
-    <button class="tg" data-inst="voice">じぶんの こえ</button>
+    <span id="vlist" class="vl"></span>
     <button class="tg ipen" id="ipen"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/></svg></button>
-    <button class="tg" id="vrec">こえを ろくおん</button>
+    <button class="tg" id="vrec">＋ こえを ろくおん</button>
   </div>
   <div class="grp" id="lens"><span>ながさ</span>
     <button class="tg" data-len="1" aria-label="みじかい"><i class="pill" style="width:14px"></i>みじかい</button>
@@ -126,7 +127,8 @@ footer{padding-block:18px 8px;font-size:15px}
   <div class="grp acc"><span>ばんそう</span><div class="accl" id="accs"></div></div>
 </section>
 
-<div class="band"><p class="ask" id="iren" hidden><label for="inst-name">がっきの なまえ</label><input id="inst-name" maxlength="10" enterkeyhint="done"><button class="tg" id="iren-y">きめる</button><button class="tg" id="iren-n">やめる</button></p></div>
+<div class="band"><p class="ask" id="iren" hidden><label for="inst-name">がっきの なまえ</label><input id="inst-name" maxlength="10" enterkeyhint="done"><button class="tg" id="iren-y">きめる</button><button class="tg" id="iren-n">やめる</button><button class="tg" id="iren-del" hidden>この こえを すてる</button></p>
+<p class="ask" id="vdel" hidden><span id="vdel-t"></span><button class="tg" id="vdel-y">すてる</button><button class="tg" id="vdel-n">やめる</button></p></div>
 
 <section class="band" aria-labelledby="h-st">
   <div class="bh"><h2 id="h-st">がくふ</h2><span class="sp"></span><button class="tg" id="undo">もどす</button><button class="tg" id="clear">ぜんぶけす</button></div>
@@ -174,7 +176,9 @@ const ICON={play:'<svg width="34" height="34" viewBox="0 0 24 24"><path d="M7 4l
 const PEN='<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/></svg>';
 
 const INST={piano:'ピアノ',flute:'ふえ',bell:'オルゴール',voice:'じぶんの こえ'};let inames={...INST};
-let notes=[],inst='piano',len=1,bpm=100,metro=true,voice=null;
+let notes=[],inst='piano',len=1,bpm=100,metro=true,voices=[],voiceNo=0;
+const voiceOf=k=>k&&k[0]==='v'?voices.find(x=>'v'+x.id===k):null;
+const instName=k=>voiceOf(k)?.name??inames[k]??'';
 const hist=[];
 let playing=false,step=0,nextTime=0,timer=0,cur=-1;const queue=[];
 
@@ -197,8 +201,9 @@ for(const ev of['pointerdown','touchend','click','keydown'])addEventListener(ev,
 
 function tone(ac,m,t,dur){
   const f=hz(m),out=ac.createGain(),g=out.gain;out.connect(ac.destination);
-  if(inst==='voice'&&voice){
-    const s=ac.createBufferSource();s.buffer=voice;s.playbackRate.value=2**((m-67)/12);s.connect(out);
+  const vc=voiceOf(inst);
+  if(vc){
+    const s=ac.createBufferSource();s.buffer=vc.buf;s.playbackRate.value=2**((m-67)/12);s.connect(out);
     g.setValueAtTime(.9,t);g.setValueAtTime(.9,t+dur);g.linearRampToValueAtTime(0,t+dur+.08);s.start(t);s.stop(t+dur+.1);return;
   }
   let end=dur+.3;
@@ -339,14 +344,14 @@ async function toggleRec(){
     try{
       const b=tidy(await ctx.decodeAudioData(await new Blob(chunks,{type:mr.mimeType||'audio/webm'}).arrayBuffer()));
       if(!b)return say('こえが ちいさすぎたよ。もういちど やってみてね');
-      voice=b;inst='voice';renderInst();storeVoice();preview(4);
-      say('じぶんの こえの がっきが できたよ！ がくふを タップしてみてね');
+      const v={id:++voiceNo,name:'こえ'+voiceNo,buf:b};voices.push(v);inst='v'+v.id;renderInst();storeVoices();preview(4);if(wav)hideWav();
+      say(`「${v.name}」の がっきが できたよ！ がくふを タップしてみてね`);
     }catch(e){say('うまく とれなかったよ。もういちど やってみてね')}
   };
   mr.start();rec={mr,to:setTimeout(()=>rec&&rec.mr.stop(),MAXREC)};
   recUI(true);say('「あー」や「ぽん」など みじかく こえを だしてね。もういちど おすと とまるよ');
 }
-function recUI(on){$('#vrec').classList.toggle('on',on);$('#vrec').textContent=on?'とめる':(voice?'こえを とりなおす':'こえを ろくおん')}
+function recUI(on){$('#vrec').classList.toggle('on',on);$('#vrec').textContent=on?'とめる':'＋ こえを ろくおん'}
 function noMic(err){
   const nm=err&&err.name;
   say((!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)?'このがめんでは マイクが つかえないよ。Safari や Chrome で ひらいてね。'
@@ -367,8 +372,10 @@ function tidy(b){
   return o;
 }
 function renderInst(){
-  document.querySelectorAll('[data-inst]').forEach(b=>{b.textContent=inames[b.dataset.inst];b.setAttribute('aria-pressed',b.dataset.inst===inst);b.hidden=b.dataset.inst==='voice'&&!voice});
-  const pen=$('#ipen');pen.setAttribute('aria-label',inames[inst]+'の なまえを かえる');$(`[data-inst="${inst}"]`).after(pen);
+  $('#insts').append($('#ipen'));
+  $('#vlist').innerHTML=voices.map(v=>`<button class="tg" data-inst="v${v.id}">${esc(v.name)}</button>`).join('');
+  document.querySelectorAll('[data-inst]').forEach(b=>{b.textContent=instName(b.dataset.inst);b.setAttribute('aria-pressed',b.dataset.inst===inst)});
+  const pen=$('#ipen');pen.hidden=false;pen.setAttribute('aria-label',instName(inst)+'の なまえを かえる');$(`[data-inst="${inst}"]`).after(pen);
   recUI(!!rec);
   document.querySelectorAll('[data-len]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.len===len));
 }
@@ -412,18 +419,22 @@ const get=k=>kv('readonly',k),put=(k,v)=>kv('readwrite',k,v),del=k=>kv('readwrit
 const snap=()=>({v:1,notes,bpm,metro,inst,len,acc:accId});
 function apply(d){
   notes=Array.isArray(d.notes)?d.notes:[];if((d.acc||0)!==accId)loadAcc(d.acc||0);bpm=d.bpm||100;metro=d.metro!==false;inst=d.inst||'piano';len=d.len||1;
-  if(inst==='voice'&&!voice)inst='piano';
+  if(inst==='voice')inst=voices[0]?'v'+voices[0].id:'piano';
+  if(inst[0]==='v'&&!voiceOf(inst))inst='piano';
   hist.length=0;setBpm(bpm);$('#metro').setAttribute('aria-pressed',metro);renderInst();drawNotes();if(wav)hideWav();
 }
 function store(){if(!ready)return;clearTimeout(saveT);saveT=setTimeout(flush,400)}
 async function flush(){clearTimeout(saveT);if(!ready)return;try{await put('song:'+song,snap());await putIdx()}catch(e){}}
 const putIdx=()=>put('songs',{v:1,song,songNo,songs});
-function storeVoice(){try{put('voice',{sr:voice.sampleRate,data:voice.getChannelData(0).slice()}).catch(()=>{})}catch(e){}store()}
+function storeVoices(){try{put('voices',{no:voiceNo,list:voices.map(v=>({id:v.id,name:v.name,sr:v.buf.sampleRate,data:v.buf.getChannelData(0).slice()}))}).catch(()=>{})}catch(e){}store()}
+const mkBuf=(sr,data)=>{const b=ctx.createBuffer(1,data.length,sr);b.getChannelData(0).set(data);return b};
 async function restore(){
   let back=false;
   try{
     const nm=await get('inames');if(nm)inames={...INST,...nm};
-    const vd=await get('voice');if(vd){voice=ctx.createBuffer(1,vd.data.length,vd.sr);voice.getChannelData(0).set(vd.data)}
+    const vs=await get('voices');
+    if(vs){voiceNo=vs.no||0;voices=vs.list.map(v=>({id:v.id,name:v.name,buf:mkBuf(v.sr,v.data)}))}
+    else{const vd=await get('voice');if(vd){voiceNo=1;voices=[{id:1,name:(nm&&nm.voice)||'じぶんの こえ',buf:mkBuf(vd.sr,vd.data)}];storeVoices()}}
     let idx=await get('songs');
     if(!idx){await put('song:1',snap());idx={song:1,songNo:1,songs:[{id:1,name:'かえるのうた（おためし）'}]}}else back=true;
     ({song,songNo,songs}=idx);
@@ -477,17 +488,26 @@ function save(){hist.push(notes.map(n=>({...n})));if(hist.length>50)hist.shift()
 function setBpm(v){bpm=Math.max(60,Math.min(180,v));$('#bpm').textContent=bpm;$('#bpmw').textContent=bpm<90?'ゆっくり':bpm<130?'ふつう':'はやい';store();if(wav)hideWav()}
 
 /* ---------- events ---------- */
-function closeIren(){$('#iren').hidden=true}
+function closeIren(){$('#iren').hidden=true;$('#vdel').hidden=true}
 function renameInst(){
   const v=$('#inst-name').value.trim().slice(0,10),k=$('#iren').dataset.k;closeIren();
-  if(!k||v===inames[k])return;
-  inames[k]=v||INST[k];renderInst();put('inames',inames).catch(()=>{});say(`がっきの なまえは「${inames[k]}」に なったよ`);
+  if(!k||v===instName(k))return;
+  const vc=voiceOf(k);
+  if(vc){if(!v)return;vc.name=v;storeVoices()}else{inames[k]=v||INST[k];put('inames',inames).catch(()=>{})}
+  renderInst();say(`がっきの なまえは「${instName(k)}」に なったよ`);
 }
 $('#iren-y').addEventListener('click',renameInst);
+$('#iren-del').addEventListener('click',()=>{const k=$('#iren').dataset.k;$('#iren').hidden=true;$('#vdel').dataset.k=k;$('#vdel-t').textContent=`「${instName(k)}」を すてても いい？ ほかの きょくで つかっていたら ピアノに かわるよ。`;$('#vdel').hidden=false});
+$('#vdel-n').addEventListener('click',closeIren);
+$('#vdel-y').addEventListener('click',()=>{
+  const k=$('#vdel').dataset.k,vc=voiceOf(k);closeIren();if(!vc)return;
+  voices=voices.filter(x=>x!==vc);if(inst===k)inst='piano';
+  renderInst();storeVoices();if(wav)hideWav();say(`「${vc.name}」を すてたよ`);
+});
 $('#iren-n').addEventListener('click',closeIren);
 $('#inst-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameInst()}if(e.key==='Escape')closeIren()});
 $('#insts').addEventListener('click',e=>{
-  if(e.target.closest('#ipen')){const i=$('#inst-name');$('#iren').dataset.k=inst;i.value=inames[inst];$('#iren').hidden=false;i.focus();i.select();return}
+  if(e.target.closest('#ipen')){const i=$('#inst-name');$('#vdel').hidden=true;$('#iren').dataset.k=inst;i.value=instName(inst);$('#iren-del').hidden=!voiceOf(inst);$('#iren').hidden=false;i.focus();i.select();return}
   closeIren();
   if(e.target.closest('#vrec'))return toggleRec();
   const b=e.target.closest('[data-inst]');if(!b)return;
